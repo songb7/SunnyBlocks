@@ -9,9 +9,9 @@ function Invoke-BuildStep($program) {
 }
 New-Item -ItemType Directory -Force .build\classes | Out-Null
 Invoke-BuildStep "$t\aapt2.exe" compile --dir res -o .build\res.zip
-Invoke-BuildStep "$t\aapt2.exe" link -I $sdk --manifest AndroidManifest.xml -0 wav -A assets -o .build\game.apk .build\res.zip
+Invoke-BuildStep "$t\aapt2.exe" link -I $sdk --manifest AndroidManifest.xml -o .build\game.apk .build\res.zip
 $deps = @('.build\vosk\classes.jar','.build\jna\classes.jar')
-Invoke-BuildStep "$jdk\javac.exe" --release 8 -encoding UTF-8 -classpath "$sdk;$($deps -join ';')" -d .build\classes MainActivity.java VoiceInput.java
+Invoke-BuildStep "$jdk\javac.exe" --release 8 -encoding UTF-8 -classpath "$sdk;$($deps -join ';')" -d .build\classes MainActivity.java VoiceInput.java PcmClip.java
 $files = (Get-ChildItem .build\classes -Recurse -Filter *.class).FullName
 Invoke-BuildStep "$jdk\java.exe" -cp "$t\lib\d8.jar" com.android.tools.r8.D8 --lib $sdk --min-api 26 --output .build @files @deps
 foreach ($abi in 'arm64-v8a','armeabi-v7a','x86_64','x86'){
@@ -22,7 +22,8 @@ foreach ($abi in 'arm64-v8a','armeabi-v7a','x86_64','x86'){
 New-Item -ItemType Directory -Force .build\pack\assets | Out-Null
 Copy-Item .build\model.zip .build\pack\assets
 Invoke-BuildStep "$jdk\jar.exe" uf .build\game.apk -C .build classes.dex -C .build\pack lib
-Invoke-BuildStep "$jdk\jar.exe" uf0 .build\game.apk -C .build\pack assets/model.zip
+# jar writes nested asset paths with Android's "/" separator even on Windows.
+Invoke-BuildStep "$jdk\jar.exe" uf0 .build\game.apk -C . assets -C .build\pack assets/model.zip
 Invoke-BuildStep "$t\zipalign.exe" -f 4 .build\game.apk .build\aligned.apk
 $key = '.build\debug.keystore'
 if (!(Test-Path $key)) {
@@ -30,4 +31,8 @@ if (!(Test-Path $key)) {
 }
 Invoke-BuildStep "$jdk\java.exe" -jar "$t\lib\apksigner.jar" sign --ks $key --ks-pass pass:android --out SunnyBlocks.apk .build\aligned.apk
 Invoke-BuildStep "$jdk\java.exe" -jar "$t\lib\apksigner.jar" verify --verbose SunnyBlocks.apk
+$entries = Invoke-BuildStep "$jdk\jar.exe" tf SunnyBlocks.apk
+foreach ($clip in Get-ChildItem -LiteralPath assets\voice -Filter *.wav -File) {
+    if ($entries -cnotcontains "assets/voice/$($clip.Name)") { throw "Missing APK voice asset: $($clip.Name)" }
+}
 Invoke-BuildStep "$t\aapt.exe" dump badging SunnyBlocks.apk

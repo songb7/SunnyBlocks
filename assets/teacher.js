@@ -3,20 +3,21 @@ let speech=null,sequence=0,pendingLine=null,lastLine='',speakingUntil=0
 let artLesson=null,paused=false,teachingMode=false
 const ack='我在。'
 const nativeSound=window.IslandVoice&&typeof IslandVoice.speak==='function'
-let webSound=nativeSound&&localStorage.voicePlayer==='web'
+let webSound=nativeSound&&localStorage.pcmPlayer==='web'
+let playbackFailure=''
 function soundControls(){
  el('voiceSound').textContent=sound?'声音已开':'声音已关'
  el('voiceSound').setAttribute('aria-pressed',sound)
  el('testSound').textContent=sound?'试听声音':'开启并试听'
  el('talk').classList.toggle('muted',!sound)
  el('playerChoice').hidden=!nativeSound
- el('playerChoice').textContent=webSound?'换回系统播放':'改用备用播放'
+ el('playerChoice').textContent=webSound?'换回直接播放':'改用备用播放'
 }
 function outputStatus(route=''){
  let volume=nativeSound&&IslandVoice.mediaVolume?IslandVoice.mediaVolume():-1
  let status=!sound?'游戏声音已关':volume===0?'媒体已静音，请按音量＋键':
-  [route,volume>=0?'媒体音量 '+volume+'%':'',webSound?'备用播放':''].filter(Boolean).join(' · ')
- el('soundStatus').textContent=status||'可以直接试听，无需打开麦克风'
+  [route,volume>=0?'媒体音量 '+volume+'%':'',nativeSound&&!route?(webSound?'备用播放':'直接播放'):''].filter(Boolean).join(' · ')
+ el('soundStatus').textContent=(sound&&volume!==0&&playbackFailure)||status||'可以直接试听，无需打开麦克风'
  return volume
 }
 function audioOutput(id,route){
@@ -30,9 +31,10 @@ function quietLine(force=false){
  else IslandVoice.quiet()
  speech=null
 }
-function spoken(id,ok=true){
+function spoken(id,ok=true,reason='音轨播放超时'){
  if(!speech||speech.id!==id||speech.audio)return
  if(!ok){
+  speech.reason=reason
   IslandVoice.quiet()
   playWeb(id)
   return
@@ -42,20 +44,44 @@ function spoken(id,ok=true){
 function playWeb(id){
  clearTimeout(speech.timer)
  let [clip,ms]=recordings[speech.text]
- const audio=speech.audio=new Audio('voice/'+clip+'.wav')
  if(nativeSound)outputStatus(webSound?'':'已切换备用播放')
- speech.timer=setTimeout(()=>finishLine(id,false),ms+2300)
+ speech.timer=setTimeout(()=>finishLine(id,false,'备用播放超时'),ms+2300)
+ if(nativeSound&&IslandVoice.pcmData){
+  let failure='录音读取失败'
+  try{
+   const bytes=atob(IslandVoice.pcmData(clip))
+   if(!bytes.length||bytes.length%2)return finishLine(id,false,failure)
+   failure='备用音轨启动失败'
+   ctx=ctx||new AudioContext()
+   const buffer=ctx.createBuffer(1,bytes.length/2,16000)
+   const samples=buffer.getChannelData(0)
+   for(let i=0;i<samples.length;i++){
+    const value=bytes.charCodeAt(2*i)|(bytes.charCodeAt(2*i+1)<<8)
+    samples[i]=(value>=32768?value-65536:value)/32768
+   }
+   const source=ctx.createBufferSource()
+   source.buffer=buffer
+   source.connect(ctx.destination)
+   source.onended=()=>finishLine(id,true)
+   source.start()
+   speech.audio={pause(){source.onended=null;source.stop()}}
+   ctx.resume().catch(()=>finishLine(id,false,'备用播放未获准启动'))
+  }catch(e){finishLine(id,false,failure)}
+  return
+ }
+ const audio=speech.audio=new Audio('voice/'+clip+'.wav')
  audio.onended=()=>finishLine(id,true)
  audio.onerror=()=>finishLine(id,false)
  audio.play().catch(()=>finishLine(id,false))
 }
-function finishLine(id,ok){
+function finishLine(id,ok,reason='备用播放失败'){
  if(!speech||speech.id!==id)return
  let current=speech
  clearTimeout(current.timer);speech=null
  if(!ok&&sound){
   if(current.audio)current.audio.pause()
-  el('soundStatus').textContent='播放失败，请切换播放方式再试听'
+  playbackFailure=[current.reason,reason].filter(Boolean).join(' · ')
+  el('soundStatus').textContent=playbackFailure
   say('声音播放失败，点小爱同学检查声音')
  }
  if(current.text!==ack)speakingUntil=performance.now()+950
@@ -78,12 +104,13 @@ function speak(text,caption=true){
   return
  }
  if(!record)return
+ playbackFailure=''
  if(outputStatus()===0)say('媒体已静音，请按音量＋键')
  let id=++sequence
  speech={id,text}
  if(!nativeSound||webSound)return playWeb(id)
  speech.timer=setTimeout(()=>spoken(id,false),record[1]+1600)
- try{IslandVoice.speak(record[0],id)}catch(e){spoken(id,false)}
+ try{IslandVoice.speak(record[0],id)}catch(e){spoken(id,false,'系统播放未启动')}
 }
 function toggleSound(){
  sound=!sound
@@ -102,7 +129,7 @@ function testVoice(){
 el('testSound').onclick=testVoice
 el('playerChoice').onclick=()=>{
  webSound=!webSound
- localStorage.voicePlayer=webSound?'web':'native'
+ localStorage.pcmPlayer=webSound?'web':'native'
  soundControls();testVoice()
 }
 function studying(){return !!artLesson||!inStudio&&!!next()}

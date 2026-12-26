@@ -1,4 +1,4 @@
-# 积木小岛 · SunnyBlocks 5.2
+# 积木小岛 · SunnyBlocks 5.2.1
 
 游戏打开就是画板。用手指或触控笔自由画，选一张图跟着小爱同学学画，或切换到积木小岛搭建筑。普通话识别和 156 条女声讲解都在本机运行。
 
@@ -6,7 +6,11 @@
 
 ## 安装与玩法
 
-从 [5.2 发布页](https://github.com/songb7/SunnyBlocks/releases/tag/v5.2) 下载 `SunnyBlocks-5.2.apk`。支持 Android 8.0 及以上，使用系统 WebView。此 APK 沿用本项目 4.0、5.0 和 5.1 的开发调试签名。请直接覆盖更新，卸载会丢失本地作品。
+[下载 5.2.1 安卓安装包](https://github.com/songb7/SunnyBlocks/releases/download/v5.2.1/SunnyBlocks-5.2.1.apk) · [正式版说明和校验文件](https://github.com/songb7/SunnyBlocks/releases/tag/v5.2.1)
+
+5.2.1 修复了旧版安装包中 156 条录音的路径错误。已在一台运行鸿蒙 2.0 的华为平板上确认小爱同学可以正常发声。
+
+支持 Android 8.0 及以上，使用系统 WebView。安装包沿用本项目的开发调试签名。请直接覆盖更新，卸载会丢失本地作品。
 
 - 点「自由画」或直接在空白处落笔。可以翻页、擦除、撤销和重做。
 - 点「图册」，选「画一画」或「搭积木」。点图案就会自动画或搭。先选「跟着学」，小爱会分步示范。
@@ -26,7 +30,7 @@
 
 1. 点画板顶部的「小爱同学」，再点「试听声音」或「开启并试听」。试听不需要麦克风。
 2. 查看媒体音量。若为零，请按设备音量加键。部分设备播放时还会显示扬声器、蓝牙设备或耳机，可据此检查声音去向。
-3. 仍然无声时，点「改用备用播放」。游戏会立即试听并记住选择，也可点「换回系统播放」。系统播放器报错或超时会自动尝试备用播放。
+3. 仍然无声时，点「改用备用播放」。游戏会立即试听并记住选择，也可点「换回直接播放」。直接播放报错或超时会自动尝试备用播放。
 
 ## 隐私与限制
 
@@ -55,16 +59,25 @@ powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\build.ps1
 npm install --no-save --package-lock=false playwright-core@1.66.1
 node tests/test5.cjs
 node tests/sound.cjs
+node tests/compat.cjs
 node tests/gallery.cjs
 ```
 
 测试会通过 Edge 加载本地游戏，实际播放讲解，使用合成普通话语料的识别结果验证唤醒、对话、绘画与积木课程。原生桥接采用模拟回调。真机麦克风、扬声器回声及儿童发音需另行验证。
 
+构建后使用 JDK 17 从 APK 按完整路径读取所有录音，并与 Java Sound 解码结果比对。
+
+```powershell
+$jdk = Split-Path (Get-Command javac.exe).Source
+& "$jdk\javac.exe" -encoding UTF-8 -d .build\test-pcm PcmClip.java tests\PcmClipTest.java
+& "$jdk\java.exe" -cp .build\test-pcm fun.sunnyblocks.island.PcmClipTest SunnyBlocks.apk
+```
+
 ## 项目文件
 
 | 文件 | 用途 |
 | --- | --- |
-| `MainActivity.java`、`VoiceInput.java` | 安卓入口、麦克风权限、本地语音识别与播放 |
+| `MainActivity.java`、`VoiceInput.java`、`PcmClip.java` | 安卓入口、麦克风权限、本地语音识别与播放 |
 | `assets/index.html`、`map.js`、`blueprints.js` | 积木地图、搭建交互和图纸 |
 | `assets/studio.js`、`pictures.js` | 画板与分步图案 |
 | `assets/wake.js`、`assistant.js`、`teacher.js` | 语音指令、自动搭建及教学 |
