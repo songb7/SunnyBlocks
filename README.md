@@ -1,12 +1,12 @@
-# 积木小岛 · SunnyBlocks 5.0
+# 积木小岛 · SunnyBlocks 5.1
 
-在安卓手机和平板上自由搭积木、画画，也可以让小爱同学边示范边讲。语音识别和中文讲解都在设备上运行。
+在安卓手机和平板上自由搭积木、画画，也可以让小爱同学边示范边讲。5.1 版为小爱同学换上了更柔和的女声，重新生成了 156 条合成语音，并按讲解时长调整了绘画演示节奏。语音识别和中文讲解都在设备上运行。
 
 ![平板分步跟画](docs/drawing-class.png)
 
 ## 安装与玩法
 
-从本仓库的 [Releases](https://github.com/songb7/SunnyBlocks/releases/tag/v5.0) 下载 `SunnyBlocks-5.0.apk`。支持 Android 8.0 及以上，使用系统 WebView。此 APK 使用开发调试签名，与本项目 4.0 安装包签名一致。请保留设备上的旧版本直接更新，卸载会丢失本地作品。
+从本仓库的 [Releases](https://github.com/songb7/SunnyBlocks/releases/tag/v5.1) 下载 `SunnyBlocks-5.1.apk`。支持 Android 8.0 及以上，使用系统 WebView。此 APK 使用开发调试签名，与本项目 4.0 和 5.0 安装包签名一致。请保留设备上的旧版本直接更新，卸载会丢失本地作品。
 
 - 在 21 × 21 的小岛上，拖动积木放置或搬移。拖空地平移地图，双指缩放。
 - 点「画板」用手指或触控笔画画。可以翻页、擦除、撤销和重做。
