@@ -1,0 +1,588 @@
+<!doctype html><html lang="zh-CN"><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1,user-scalable=no">
+<title>积木小岛</title>
+<style>
+*{margin:0;touch-action:none;user-select:none;-webkit-user-select:none}
+body{overflow:hidden;background:#8cdeff}
+body>canvas{display:block;width:100vw;height:100vh}
+</style>
+<link rel="stylesheet" href="studio.css">
+<canvas aria-label="积木小岛"></canvas>
+<section id="studio" hidden>
+ <header>
+  <button id="backIsland" aria-label="回到积木小岛"><svg viewBox="0 0 28 28"><path d="M12 6L4 14L12 22M4 14H24"/></svg>积木</button>
+  <button id="talk"><svg viewBox="0 0 28 28"><path d="M10 6A4 4 0 0 1 18 6V13A4 4 0 0 1 10 13ZM6 13A8 8 0 0 0 22 13M14 21V26M10 26H18"/></svg>小爱同学</button>
+  <div class="group">
+   <button id="artUndo" aria-label="撤销"><svg viewBox="0 0 28 28"><path d="M10 5L4 11L10 17M5 11H16A6 6 0 0 1 16 23H12"/></svg></button>
+   <button id="artRedo" aria-label="重做"><svg viewBox="0 0 28 28"><path d="M18 5L24 11L18 17M23 11H12A6 6 0 0 0 12 23H16"/></svg></button>
+  </div>
+ </header>
+ <section id="teacher" hidden>
+  <div id="courseHead"><strong id="courseTitle"></strong><button id="endClass" aria-label="退出教学">×</button></div>
+  <canvas id="model" width="640" height="500" aria-label="小爱同学的分步示范"></canvas>
+  <p id="instruction"></p>
+  <div id="classTools">
+   <button id="prevStep">上一步</button><button id="replay">再讲一遍</button><button id="nextStep">下一步</button>
+  </div>
+ </section>
+ <main id="paper"><canvas id="sample" hidden></canvas><canvas id="sheet" aria-label="画纸"></canvas><svg id="trace"><path id="trail" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg><span id="wand" hidden>✦</span></main>
+ <aside>
+  <div id="tools">
+   <button id="pen" aria-label="画笔"><svg viewBox="0 0 28 28"><path fill="#ffc852" d="M4 24L6 17L20 3Q22 1 26 7L11 22Z"/><path d="M6 17L11 22M17 6L22 11"/></svg></button>
+   <button id="rubber" aria-label="橡皮擦"><svg viewBox="0 0 28 28"><path fill="#ffacc4" d="M3 17L16 4Q18 2 20 4L25 9Q26 11 24 13L13 24H10Z"/><path d="M10 10L19 19M13 24H25"/></svg></button>
+   <div id="sizes"></div>
+   <button id="clearArt" aria-label="清空画纸"><svg viewBox="0 0 28 28"><path d="M4 7H24M11 3H17M7 8L8 24H20L21 8M12 12V20M16 12V20"/></svg></button>
+  </div>
+  <div id="palette"></div>
+  <div id="pages"><button id="prevPage" aria-label="上一页">‹</button><span id="folio"></span><button id="nextPage" aria-label="下一页">›</button></div>
+ </aside>
+</section>
+<div id="veil" hidden>
+ <div id="dialog" role="dialog" aria-label="小爱同学">
+  <h2>小爱同学</h2>
+  <div id="consent" hidden>
+   <p>要开启语音唤醒吗？</p>
+   <p>开启后，游戏在前台时会持续使用麦克风，在本机听取唤醒词。切到后台就会停止，不保存录音。</p>
+   <p>喊“小爱同学”，听到“我在”后，说“教我画城堡”。点小爱同学可随时关闭。</p>
+   <button id="enableMic">开启语音唤醒</button>
+   <button id="skipMic">暂不开启</button>
+  </div>
+  <div id="picker" hidden>
+   <p id="example"></p>
+   <button id="switchMic"></button>
+   <div id="modeTools"><button id="voiceSound"></button><button id="lessonMode">跟着学</button></div>
+   <div id="tabs"><button id="tabDraw">画一画</button><button id="tabBuild">搭积木</button></div>
+   <div id="choices"></div>
+   <button id="dismiss">返回</button>
+  </div>
+ </div>
+</div>
+<div id="message" role="status" hidden></div>
+<script>
+'use strict'
+const canvas=document.querySelector('canvas'),g=canvas.getContext('2d')
+const colors=['#ff5349','#ff9625','#ffd644','#39c987','#318aff','#a775fa']
+const names=['方块','屋顶','窗户','小树','拆除','大门','屋檐','风车','时钟']
+let W,H,U,Y,A,B,Z,X,O,turn=0,kind=0,color=4,sound=true,undo=[],hits=[],buttons=[],drag,notice='',until=0,particles=[],frame,ctx,choosing=false
+const size=21
+const empty=(n=size)=>Array.from({length:n*n},()=>[])
+function expand(old){
+ if(old.length===size*size)return old
+ let a=empty(),offset=(size-7)/2
+ old.forEach((s,id)=>a[(Math.floor(id/7)+offset)*size+id%7+offset]=s.slice())
+ return a
+}
+function design(rows){
+ let a=empty(7)
+ for(let [i,j,...pieces] of rows)a[i*7+j]=pieces.map(n=>[Math.floor(n/10),n%10])
+ return a
+}
+const plans=[
+ ['林间小屋',design([[3,3,52,12],[2,4,33],[4,2,33]])],
+ ['双子塔',design([[2,2,55,25],[2,3,4,24,15],[3,2,4,24,15],[4,4,33],[1,4,33]])],
+ ['海边灯塔',design([[2,2,0,2,0,22,10],[3,3,52,14],[4,3,24,14],[1,4,33],[4,1,33]])],
+ ['糖果城堡',design([[2,2,5,5,2,22,10],[2,3,2,20,14],[3,2,2,20,14],[1,4,2,22,10],[4,1,2,22,10],[3,3,52,14],[4,5,33],[5,3,33],[1,2,33]])]
+]
+</script>
+<script src="blueprints.js"></script>
+<script>
+const sea=new Image()
+let freeTurn=0,worlds=[plans[3][1],empty(),empty()],slot=0,guide=-1,earned=[],progress=[0,0,0,0]
+let views=worlds.map(()=>({x:0,y:0,scale:1,rotation:0}))
+const steps=plans.map(([,a])=>[].concat(...a.map((s,id)=>s.map((piece,z)=>({id,z,piece})))).sort((a,b)=>depth(a.id)-depth(b.id)||a.z-b.z))
+function depth(id){return Math.floor(id/7)+id%7}
+function rebuild(){
+ let v=empty(7)
+ for(const {id,piece} of steps[guide].slice(0,progress[guide]))v[id].push(piece)
+ return v
+}
+try{
+ const data=JSON.parse(localStorage.island)
+ sound=data.sound;turn=data.turn
+ if(data.views)views=data.views
+ if(data.worlds)({worlds,slot,guide,earned,progress,freeTurn}=data)
+ else worlds[0]=data.board
+}catch(e){}
+while(progress.length<plans.length)progress.push(0)
+worlds=worlds.map(expand)
+let board=guide<0?worlds[slot]:rebuild()
+function save(){
+ if(job)return
+ if(guide<0){worlds[slot]=board;camera.rotation=turn}
+ try{localStorage.island=JSON.stringify({worlds,views,slot,sound,turn,guide,earned,progress,freeTurn})}catch(e){tell('当前无法保存')}
+}
+function next(){return guide>=0&&steps[guide][progress[guide]]}
+function selectNext(){if(next())[kind,color]=next().piece}
+selectNext()
+function resize(){
+ W=innerWidth;H=innerHeight;let d=Math.min(devicePixelRatio,3)
+ canvas.width=W*d;canvas.height=H*d;g.setTransform(d,0,0,d,0,0)
+ U=Math.min(W/390,H/680);Y=H-188*U;X=W/2
+ draw()
+}
+function path(p,fill,stroke,w=1){
+ if(fill){g.fillStyle=fill;g.fill(p)}
+ if(stroke){g.lineWidth=w;g.strokeStyle=stroke;g.stroke(p)}
+}
+function box(x,y,w,h,r,c,s,l){
+ let p=new Path2D();r=Math.min(w/2,h/2,r);p.moveTo(x+r,y)
+ for(let [a,b,d,e] of [[x+w,y,x+w,y+h],[x+w,y+h,x,y+h],[x,y+h,x,y],[x,y,x+w,y]])p.arcTo(a,b,d,e,r)
+ p.closePath();path(p,c,s,l);return p
+}
+function oval(x,y,a,b,c,s,w){let p=new Path2D();p.ellipse(x,y,a,b,0,0,Math.PI*2);path(p,c,s,w);return p}
+function poly(points,c,s,w){
+ let p=new Path2D();points.forEach(([x,y])=>p.lineTo(x,y));p.closePath()
+ path(p,c,s,w);return p
+}
+function label(t,x,y,n,c='#395478',outline=0){
+ g.font='900 '+n+'px "Microsoft YaHei", sans-serif';g.textAlign='center';g.textBaseline='middle'
+ if(outline){g.lineWidth=outline;g.strokeStyle='white';g.strokeText(t,x,y)}
+ g.fillStyle=c;g.fillText(t,x,y)
+}
+function shade(c,k){
+ return '#'+c.slice(1).match(/../g).map(h=>{let v=parseInt(h,16);return Math.round(k<0?v*(1+k):v+(255-v)*k).toString(16).padStart(2,'0')}).join('')
+}
+function grad(x,y,a,b,...cs){
+ const f=g.createLinearGradient(x,y,a,b)
+ cs.forEach((c,i)=>f.addColorStop(i/(cs.length-1),c))
+ return f
+}
+function glow(x,y,r,c){
+ let f=g.createRadialGradient(x,y,0,x,y,r);f.addColorStop(0,c);f.addColorStop(1,c.slice(0,7)+'00')
+ oval(x,y,r,r,f)
+}
+function stud(x,y,a,c){
+ oval(x,y+a*.05,a*1.12,a*.55,shade(c,-.19))
+ oval(x,y,a,a*.48,grad(x-a,y,x+a,y,shade(c,.15),c,shade(c,-.25)))
+ oval(x,y-a*.32,a,a*.47,grad(x,y-a,x,y,shade(c,.46),shade(c,.06)),shade(c,.56),a*.11)
+}
+function jewel(x,y,r,c){
+ oval(x,y,r,r,grad(x-r*.6,y-r,x+r*.45,y+r,shade(c,.52),c,shade(c,-.26)))
+ oval(x-r*.35,y-r*.45,r*.25,r*.16,'#ffffff9a')
+}
+function block(x,y,a,type,col,id,flag=false){
+ let c=colors[col]
+ const add=p=>{if(id!=null)hits.push([p,id])}
+ g.save();g.translate(x,y);g.scale(a,a)
+ function face(points,f,k){
+  let p=poly(points,f,k,.063)
+  if(id!=null){
+   add(poly(points.map(([i,j])=>[x+i*a,y+j*a])))
+  }
+ }
+ if(type===3){
+  add(ovalHit(x,y-.95*a,.8*a,1.04*a))
+  box(-.16,-1,.32,1.18,.09,grad(-.16,0,.16,0,'#f8b45b','#945127'))
+  for(let [dx,dy,r,k] of [[0,-.98,.76,-.19],[.3,-1.02,.49,-.07],[-.29,-1.09,.51,.06],[0,-1.48,.55,.12]])
+   jewel(dx,dy,r,shade(c,k))
+  for(let [i,j] of [[-.4,-1.14],[.26,-.85],[.15,-1.5]])jewel(i,j,.115,col===0?colors[2]:'#ff5041')
+ }else if(type===1){
+  for(let s of [1,-1]){
+   let tone=shade(c,s<0?.04:-.2)
+   face([[0,-1.58],[1.06*s,-.09],[0,.45]],grad(0,-1.58,0,.4,shade(tone,.43),tone,shade(tone,-.1)),tone)
+   face([[0,.38],[1.06*s,-.14],[1.06*s,.02],[0,.55]],shade(tone,-.12),shade(tone,-.16))
+   poly([[0,.36],[1.05*s,-.15],[0,.415]],'#ffffff81')
+   for(let i of [.49,.75])poly([[0,-1.58+1.95*i],[s*i*1.06,-1.58+1.44*i],[0,-1.53+1.95*i]],'#ffffff57')
+  }
+  poly([[0,-1.59],[-.07,.35],[.025,.35]],'#ffffff61')
+  if(flag){
+   box(-.039,-2.58,.078,1.1,.04,'#86533c')
+   poly([[0,-2.55],[.93,-2.36],[.71,-2.17],[.96,-1.94],[0,-2.08]],'#ff4656','#de3846',.03)
+   jewel(0,-2.6,.105,'#ffd249')
+   star(.34,-2.27,.19,'#fff5cb')
+  }
+ }else{
+  for(let s of [-1,1]){
+   let tone=shade(c,s<0?.04:-.16)
+   face([[0,-.62],[s,-1.11],[s,-.02],[0,.47]],grad(0,-1.14,0,.48,shade(tone,.24),tone,shade(tone,-.13)),shade(tone,-.11))
+   g.save();g.transform(s,-.49,0,1,0,-.62)
+   box(.025,.025,.95,.059,.025,'#fff8da80')
+   box(.02,.05,.045,.96,.02,'#fff6cb52')
+   if(type===2||type===5||type===6){
+    let door=type===5
+    box(.14,.19,.72,door?.93:.79,.25,'#4b273951')
+    box(.16,.17,.68,door?.91:.74,.24,'#fff8df')
+    if(door)box(.16,.65,.68,.45,0,'#fff8df')
+    box(.235,.24,.53,door?.86:.6,.2,door?'#934625':'#255482')
+    if(door){
+     box(.235,.56,.53,.54,0,'#934625')
+     for(let i=0;i<3;i++)box(.265+.16*i,.45,.145,.62,.03,'#ca743b')
+     jewel(.63,.79,.065,'#ffe576')
+    }else{
+     box(.26,.31,.48,.49,.14,grad(0,.31,0,.8,'#228ad3','#91eeff'))
+     box(.46,.26,.07,.58,0,'#fff8df');box(.23,.53,.55,.07,0,'#fff8df')
+     box(.1,.85,.8,.11,.04,'#fef3d4')
+    }
+   }
+   g.restore()
+  }
+  face([[-1,-1.11],[0,-1.6],[1,-1.11],[0,-.62]],grad(-1,-1,1,-1,shade(c,.54),shade(c,.18)),shade(c,.43))
+  stud(0,-1.09,.385,c)
+  if(type===6){
+   for(let s of [-1,1]){
+    face([[0,-.36],[1.25*s,-1.01],[0,-1.5]],s<0?'#ffab29':'#c45822','#ffe086')
+    face([[0,-.36],[1.25*s,-1.01],[1.25*s,-.86],[0,-.22]],'#b32d22','#993622')
+   }
+  }
+  if(type===8){
+   oval(0,-.2,.55,.55,'#fffce2','#a84b30',.08)
+   box(-.04,-.55,.08,.39,.04,'#284576');box(0,-.24,.26,.08,.04,'#284576')
+  }
+  if(type===7){
+   g.save();g.translate(0,-.16);g.rotate(.58)
+   for(let i=0;i<4;i++){
+    g.rotate(Math.PI/2)
+    face([[0,.04],[0,-1.48],[.43,-1.4],[.27,-.59]],'#fffadf','#c7803b')
+    box(.05,-1.31,.22,.39,.03,'#ffae46')
+   }
+   jewel(0,0,.24,'#f9563d');g.restore()
+  }
+ }
+ g.restore()
+}
+function ovalHit(x,y,w,h){
+ let p=new Path2D();p.ellipse(x,y,w,h,0,0,Math.PI*2);return p
+}
+function star(x,y,r,c){
+ poly(Array.from({length:10},(_,i)=>{
+  let a=i*Math.PI/5,d=i%2?r*.49:r
+  return [x+Math.sin(a)*d,y-Math.cos(a)*d]
+ }),c)
+}
+function sky(){
+ if(sea.naturalWidth&&W>Y){
+  let h=Y*1.15,w=h*sea.naturalWidth/sea.naturalHeight
+  let a=Math.floor(sea.naturalWidth*.45),v=w*.45
+  g.drawImage(sea,0,0,a,sea.naturalHeight,0,0,v,h)
+  g.drawImage(sea,a,0,sea.naturalWidth-2*a,sea.naturalHeight,v-1,0,W-2*v+2,h)
+  g.drawImage(sea,sea.naturalWidth-a,0,a,sea.naturalHeight,W-v,0,v,h)
+ }
+ else if(sea.naturalWidth)g.drawImage(sea,0,0,W,Y*1.15)
+ else box(0,0,W,H,0,'#6edcff')
+ for(let i=0;i<12;i++){
+  let x=W*((i*.385)%1),y=Y*(.54+(i*.173)% .43)
+  star(x,y,U*(2+i%4),'#ffffffbe')
+ }
+}
+function scene(X){
+ let n=guide<0?size:7
+ let cells=[]
+ board.forEach((stack,id)=>{
+  let [dx,dy]=project(id,n),x=X+dx*A,y=O+dy*B
+  if(x<-A*1.2||x>W+A*1.2||y<-B||y>Y+Z*(stack.length+2))return
+  cells.push({id,stack,x,y})
+ })
+ cells.sort((a,b)=>a.y-b.y)
+ g.save();g.translate(X,O+A*1.45);g.scale(1,.49);glow(0,0,(n+.9)*A,'#055478cf');g.restore()
+ for(let [h,r,c,s] of [[1.1,n+.13,'#ffdb84','#dc8c47'],[.85,n+.08,'#ffc36a','#bc6731'],[.49,n+.06,'#76c13f','#3ca152']]){
+  poly([[X-r*A,O+h*A],[X,O+n*B+h*A],[X+r*A,O+h*A],[X+r*A,O],[X,O-n*B],[X-r*A,O]],grad(X-n*A,O,X+n*A,O,c,s),c,A*.12)
+ }
+ for(let s of [-1,1])for(let i=0;i<n;i++){
+  let x=X+s*(i+.5)*A,y=O+(n-.5-i)*B
+  oval(x,y+A*.78,A*.19,A*.094,'#a85b2f59')
+  oval(x+s*A*.34,y+A*.66,A*.08,A*.07,'#fff0a796')
+  if(i%3===1)for(let j=0;j<3;j++)jewel(x+j*A*.17,y+A*(.43+.12*(j%2)),A*.15,'#70c340')
+ }
+ poly([[X-n*A,O],[X,O-n*B],[X+n*A,O],[X,O+n*B]],grad(X,O-n*B,X,O+n*B,'#b8ed6a','#8bdb52','#aeec61'),'#d3fb83',.13*A)
+ for(let {x,y,id} of cells){
+  let fill=(Math.floor(id/n/7)+Math.floor(id%n/7))%2?'#309b5222':null
+  hits.push([poly([[x-A,y],[x,y-B],[x+A,y],[x,y+B]],fill,'#55a73960',.8),id])
+  if(!board[id].length)drawStud(x,y)
+ }
+ for(let {x,y,stack} of cells)if(stack.length){
+  g.save();g.translate(x+A*.42,y+.1*A);g.scale(1,.5);glow(0,0,A*1.72,'#21502bd1');g.restore()
+ }
+ for(let {x,y,stack,id} of cells){
+  stack.forEach(([type,c],z)=>{
+   if(drag&&drag.mode==='move'&&drag.source===id&&z===stack.length-1)return
+   let lift=0
+   if(snap&&snap.id===id&&z===stack.length-1){
+    let t=Math.min(1,(performance.now()-snap.start)/235)
+    lift=A*.45*(1-t)*Math.abs(Math.cos(t*5))
+   }
+   block(x,y-Z*z-lift,A*.964,type,c,id,z>=3)
+  })
+ }
+ let target=next()
+ if(target){
+  let {x,y,stack,id}=cells.find(q=>q.id===target.id)
+  y-=Z*stack.length
+   glow(x,y,1.6*A,'#ffea36ee')
+   hits.push([ovalHit(x,y-A*.36,A*1.15,A*1.15),id])
+   poly([[x,y-A*2.02],[x-A*.36,y-A*2.46],[x+A*.36,y-A*2.46]],'#ff9a18','white',2)
+  g.globalAlpha=.6
+  block(x,y,A,kind,color)
+  g.globalAlpha=1
+ }
+ if(guide<0)drawDrop()
+}
+const icons={
+ mic:'M10 6A4 4 0 0 1 18 6V13A4 4 0 0 1 10 13ZM6 13A8 8 0 0 0 22 13M14 21V26M10 26H18',
+ overview:'M4 10V4H10M18 4H24V10M4 18V24H10M18 24H24V18M9 14L14 9L19 14L14 19Z',
+ plus:'M5 14H23M14 5V23',
+ minus:'M5 14H23',
+ undo:'M10 5L4 11L10 17M5 11H16A6 6 0 0 1 16 23H12',
+ clear:'M4 7H24M11 3H17M7 8L8 24H20L21 8M12 12V20M16 12V20',
+ sound:'M3 11H8L14 5V23L8 17H3ZM18 10Q22 14 18 18M21 6Q29 14 21 22',
+ mute:'M3 11H8L14 5V23L8 17H3ZM18 11L24 17M24 11L18 17',
+ rotate:'M8 7L3 12L9 16M4 12C12 4 26 9 25 15Q24 21 12 21'
+}
+function icon(key,x,y,mirror=1){
+ g.save();g.translate(x,y);g.scale(U*mirror,U);g.translate(-14,-14)
+ path(new Path2D(icons[key]),null,'#375a78',2.6);g.restore()
+}
+function button(x,y,key,action,mirror){
+ oval(x,y+4*U,21*U,21*U,'#1467a571')
+ oval(x,y+2*U,21*U,21*U,'#b1e5ff')
+ oval(x,y,21*U,21*U,'white')
+ icon(key,x,y,mirror);buttons.push([x,y,24*U,24*U,action])
+}
+function pill(x,y,w,t,action,c='#ffffff',ink='#295175'){
+ let u=U
+ box(x-w*u/2,y-18*u,w*u,42*u,21*u,'#125e8a52')
+ box(x-w*u/2,y-20*u,w*u,40*u,20*u,c,'#ffffffce',1.7*u)
+ label(t,x,y+u,16*u,ink)
+ buttons.push([x,y,w*u/2,22*u,action])
+}
+function finished(){
+ let u=U
+ hits=[]
+ box(0,Y,W,H-Y+36*u,29*u,'#fffdf6')
+ for(let i=-1;i<=1;i++){
+  star(X+i*52*u,Y+(38+Math.abs(i)*6)*u,22*u,'#ec9126')
+  star(X+i*52*u,Y+(35+Math.abs(i)*6)*u,22*u,'#ffcc36')
+ }
+ label(plans[guide][0]+'搭好啦！',X,Y+80*u,22*u)
+ pill(X-82*u,Y+133*u,147,'回到我的岛',leaveGuide,'#d9f3ff')
+ pill(X+82*u,Y+133*u,147,'再搭一个',()=>{leaveGuide();choosing='plans'},'#ffdf63')
+ for(let s of [-1,1])button(X+s*155*u,Y-40*u,'rotate',()=>{turn=(turn+s+4)%4;save();beep(370)},-s)
+}
+function undoBlock(){
+  if(guide>=0){
+   if(progress[guide])progress[guide]--
+   board=rebuild();selectNext()
+  }else{
+   if(!undo.length)return tell('还没有可以撤销的操作')
+   restore()
+  }
+  save();beep(400);tell('已撤销')
+  if(guide>=0)explainBlock()
+}
+function hud(){
+ let u=U
+ if(guide>=0&&!next())return finished()
+ ;[...'积木小岛'].forEach((t,i)=>{
+  let x=(34+34*i)*u,y=(43-i%2*4)*u
+  label(t,x,y+3*u,32*u,'#2270b9',8*u)
+  label(t,x,y,32*u,['#ff5d43','#ff9a00','#158bff','#12b885'][i],6*u)
+ })
+ button(W-135*u,39*u,sound?'sound':'mute',toggleSound)
+ if(job)return buildingPanel()
+ button(W-84*u,39*u,'undo',undoBlock)
+ button(W-33*u,39*u,'clear',()=>{choosing='reset'})
+ if(guide<0)for(let s of [-1,1])button(X+s*155*u,Y-40*u,'rotate',()=>{
+  rotate(s)
+ },-s)
+ let text=performance.now()<until?notice:guide>=0?'点亮光处，放上下一块':kind===4?'点一下，拿走最上面一块':carrying()?'松手放下，拖出小岛取消':'拖积木放下 · 拖空地移动'
+ box(X-119*u,Y-58*u,238*u,36*u,18*u,'#155370ce');label(text,X,Y-39*u,15*u,'white')
+ box(0,Y-3*u,W,H-Y+36*u,29*u,'#ffffff')
+ box(0,Y,W,H-Y+36*u,29*u,grad(0,Y,0,H,'#fffdf3','#f6edde'))
+ if(guide>=0)return guidePanel()
+ ;[0,1,2,5,3,4].forEach((i,j)=>{
+  let x=X+(j-2.5)*61*u,y=Y+52*u
+  let selected=kind===i
+  box(x-28*u,y-35*u,56*u,78*u,15*u,selected?'#2b86d6':'#dacfb9')
+  box(x-28*u,y-38*u,56*u,78*u,15*u,selected?'#dbf4ff':'#fffefa',selected?'#299bf3':'#eee3cf',selected?3*u:1*u)
+  oval(x,y+9*u,18*u,6*u,'#67451d1a')
+  if(i===4){
+   g.save();g.translate(x,y-8*u);g.rotate(-.78);g.scale(u,u)
+   box(-20,-11,40,22,5,'#ff8ba4');box(-20,-11,21,22,4,'#64b9ee');box(-4,-11,5,22,0,'#fff');g.restore()
+  }else block(x,y+(i===3?9:0)*u,(i===3?20:21)*u,i,selected?color:[4,0,2,3,0,1][i])
+  label(names[i],x,y+25*u,14*u,selected?'#147bc9':'#526585')
+  buttons.push([x,y,30*u,42*u,()=>{
+   if(guide>=0)return tell('已为你选好积木啦')
+   kind=i;beep(440+i*40)
+  },i])
+ })
+ colors.forEach((c,i)=>{
+  let x=X+(i-2.5)*61*u,y=Y+137*u
+  let selected=i===color&&kind!==4
+  oval(x,y+2*u,25*u,25*u,'#dacfb9')
+  oval(x,y,25*u,25*u,'white',selected?'#234f80':null,2.7*u)
+  jewel(x,y,21*u,c)
+  if(selected){
+   g.beginPath();g.moveTo(x-9*u,y);g.lineTo(x-2*u,y+6*u);g.lineTo(x+10*u,y-7*u);g.strokeStyle='white';g.lineWidth=4*u;g.stroke()
+  }
+  buttons.push([x,y,29*u,30*u,()=>{
+   if(guide>=0)return tell('已为你选好颜色啦')
+   color=i;if(kind===4)kind=0;beep(480+i*65)
+  }])
+ })
+ if(guide<0){
+  button(W-33*u,164*u,'overview',()=>{if(camera.scale<.7)home();else{home();zoom(0,X,origin);camera.y=0}})
+  button(W-33*u,214*u,'plus',()=>zoom(camera.scale*1.28))
+  button(W-33*u,264*u,'minus',()=>zoom(camera.scale/1.28))
+  pill(193*u,39*u,67,'画板',openStudio,'#fff3c4','#79411d')
+  pill(X,103*u,130,'　小爱同学',openAssistant,'#ffdd56','#704015')
+  icon('mic',X-43*u,103*u)
+  oval(X+53*u,90*u,5*u,5*u,voiceLight(),'white',1.6*u)
+  pill(X-128*u,103*u,105,'　图纸屋',()=>choosing='plans')
+  star(X-159*u,103*u,11*u,'#ffb117')
+  pill(X+128*u,103*u,105,'　我的岛',()=>choosing='worlds')
+  block(X+97*u,107*u,9*u,0,4)
+ }
+}
+function leaveGuide(){
+ quietLine();paused=false
+ guide=-1;board=worlds[slot];kind=0;choosing=false;turn=freeTurn;save()
+}
+function miniature(a,x,y,r){
+ let n=Math.sqrt(a.length)
+ let cells=a.map((s,id)=>({s,i:Math.floor(id/n),j:id%n})).filter(p=>p.s.length)
+ if(n>7){
+  let xs=cells.map(({i,j})=>i-j),ys=cells.map(({i,j})=>i+j-n+1)
+  r=Math.min(r,131*U/(Math.max(...xs)-Math.min(...xs)+2),78*U/((Math.max(...ys)-Math.min(...ys))*.49+6))
+  x-=(Math.min(...xs)+Math.max(...xs))*r/2
+  y-=(Math.min(...ys)+Math.max(...ys))*r*.245
+ }
+ cells.sort((a,b)=>a.i+a.j-b.i-b.j).forEach(({s,i,j})=>{
+  s.forEach(([t,c],z)=>block(x+(i-j)*r,y+((i+j-n+1)*.49-z*1.11)*r,r*.96,t,c))
+ })
+}
+function chooseIsland(){
+ hits=[];buttons=[]
+ let u=U,y=H/2,menu=choosing
+ g.fillStyle='#10305488';g.fillRect(0,0,W,H)
+ let catalogue=menu==='plans'||menu==='worlds'
+ let h=catalogue?426:286
+ box(X-171*u,y-h*u/2,342*u,h*u,28*u,'#fffbee','white',3*u)
+ label(({plans:'图纸屋',worlds:'我的小岛',reset:guide<0?'重新搭建？':'重新练习？'})[menu],X,y-(h/2-34)*u,23*u)
+ if(catalogue){
+  let plansMode=menu==='plans'
+  ;(plansMode?plans.slice(0,4):worlds.map((v,i)=>['小岛 '+(i+1),v])).forEach(([name,a],i)=>{
+   let cx=X+(i%2-.5)*157*u,cy=y+(Math.floor(i/2)-.5)*145*u
+   let selected=!plansMode&&slot===i
+   box(cx-73*u,cy-67*u,146*u,134*u,18*u,'#dcf5fa',selected?'#259df5':'#b3e2ed',2*u)
+   if(a.some(s=>s.length))miniature(a,cx,cy+19*u,(plansMode?11:8)*u)
+   else label('＋',cx,cy-12*u,36*u,'#54aed3')
+   if(plansMode&&earned.includes(i))star(cx+54*u,cy-49*u,13*u,'#ffb721')
+   let count=plansMode?progress[i]:0
+   label(name+(selected?'  ·  当前':count&&count<steps[i].length?'  '+count+'/'+steps[i].length:''),cx,cy+46*u,15*u)
+   buttons.push([cx,cy,73*u,67*u,()=>{
+    if(plansMode){
+     startBlocks(i);return
+    }else if(slot!==i){
+     slot=i;board=worlds[i];undo=[];camera=views[i];turn=camera.rotation
+    }
+    choosing=false;until=0;save()
+   }])
+  })
+  if(!plansMode){
+   label('每座小岛',X+78*u,y+58*u,16*u)
+   label('都会自动保存',X+78*u,y+85*u,16*u)
+  }
+  pill(X,y+174*u,165,'继续玩',()=>choosing=false,'#ffdf63')
+ }else{
+  pill(X,y-41*u,246,guide<0?'清空这座小岛':'从头开始',()=>{
+   if(guide<0){record();board=empty();kind=0;home();tell('点 ↶ 可以恢复刚才的作品')}
+   else{progress[guide]=0;board=rebuild();selectNext();explainBlock()}
+   choosing=false;save()
+  },'#ffe0d0')
+  pill(X,y+19*u,246,guide<0?'放入彩色城堡':'回到我的小岛',()=>{
+   if(guide>=0)return leaveGuide()
+   record();board=expand(plans[3][1]);turn=0;kind=0;choosing=false;home();save()
+  },'#ffdf63')
+  pill(X,y+81*u,246,'继续玩',()=>choosing=false,'#dcf0ff')
+ }
+}
+let snap=null,celebrate=0
+function draw(){
+ if(inStudio)return
+ hits=[];buttons=[];g.lineJoin=g.lineCap='round';geometry();sky();scene(mapX);hud();hand()
+ let now=performance.now()
+ particles=particles.filter(p=>now-p.start<500)
+ for(let p of particles){
+  let t=(now-p.start)/500
+  g.globalAlpha=1-t;star(p.x+p.v*t,p.y-115*U*t*(1-t)*2,7*U,p.c)
+ }
+ g.globalAlpha=1
+ if(now<celebrate&&!next()){
+  let t=1-(celebrate-now)/1800
+  for(let i=0;i<64;i++){
+   g.save()
+   g.translate(W*((i*.618)%1)+Math.sin(t*9+i)*26*U,H*(t*1.7-(i*.271)%.65))
+   g.rotate(t*9+i);box(-4*U,-7*U,8*U,14*U,2*U,colors[i%6]);g.restore()
+  }
+ }
+ if(choosing)chooseIsland()
+ if(particles.length||now<celebrate||snap&&now-snap.start<235){cancelAnimationFrame(frame);frame=requestAnimationFrame(draw)}
+ else snap=null
+}
+function tell(s){notice=s;until=performance.now()+1800;setTimeout(draw,1820)}
+function record(){
+ undo.push({blocks:board.map(a=>a.slice()),view:{...camera,rotation:turn}})
+ if(undo.length>60)undo.shift()
+}
+function restore(){
+ let {blocks,view}=undo.pop()
+ board=blocks;Object.assign(camera,view);turn=view.rotation
+}
+function beep(hz){
+ if(!sound||!window.AudioContext)return
+ ctx=ctx||new AudioContext();ctx.resume()
+ let osc=ctx.createOscillator(),gain=ctx.createGain(),t=ctx.currentTime
+ osc.frequency.value=hz;osc.frequency.exponentialRampToValueAtTime(hz*1.35,t+.09)
+ gain.gain.value=.085;gain.gain.exponentialRampToValueAtTime(.001,t+.14)
+ osc.connect(gain);gain.connect(ctx.destination);osc.start();osc.stop(t+.15)
+}
+function place(id,x,y){
+ let a=board[id];until=0
+ if(guide>=0){
+  if(paused)return pauseLesson(false)
+  if(next().id!==id){speak('看一看小箭头，点它下面发光的地方。');return tell('找一找，箭头指在哪里？')}
+  a.push(next().piece);progress[guide]++;selectNext()
+  beep(480+progress[guide]*15)
+  if(!next()){
+   if(!earned.includes(guide))earned.push(guide)
+   celebrate=performance.now()+1800
+  }
+  burst(id,x,y);save();explainBlock()
+  return
+ }
+ if(kind===4){
+  if(!a.length)return tell('点有积木的地方')
+  record();a.pop();beep(220)
+ }else{
+  let reason=dropProblem(id)
+  if(reason)return tell(reason)
+  record();a.push([kind,color]);burst(id,x,y);beep(390+a.length*72)
+ }
+ save()
+}
+function pick(x,y){
+ let d=canvas.width/W
+ for(let i=hits.length-1;i>=0;i--)if(g.isPointInPath(hits[i][0],x*d,y*canvas.height/H))return hits[i][1]
+}
+function goBack(){
+ if(!veil.hidden)closeVoice()
+ else if(inStudio){if(animation)stopArt();else if(artLesson)endArtLesson();else closeStudio()}
+ else if(job)stopBuild()
+ else if(choosing)choosing=false
+ else if(guide>=0)leaveGuide()
+ else return false
+ release();draw();return true
+}
+</script>
+<script src="map.js"></script>
+<script src="assistant.js"></script>
+<script src="pictures.js"></script>
+<script src="studio.js"></script>
+<script src="lines.js"></script>
+<script src="teacher.js"></script>
+<script src="wake.js"></script>
+<script>
+sea.onload=draw;sea.src='sea.png'
+window.onresize=()=>{resize();if(inStudio)sizePaper()}
+resize();if(localStorage.mode==='art')openStudio()
+initVoice()
+</script></html>

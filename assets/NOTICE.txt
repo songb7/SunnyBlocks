@@ -1,0 +1,12 @@
+Offline Chinese speech recognition
+Vosk Android 0.3.75 and vosk-model-small-cn-0.22
+Copyright Alpha Cephei and Vosk contributors
+https://github.com/alphacep/vosk-api
+https://alphacephei.com/vosk/models
+
+Java Native Access 5.18.1 (JNA)
+Copyright Timothy Wall, Matthias Bläsing and JNA contributors
+https://github.com/java-native-access/jna
+
+These components are distributed under Apache License 2.0 (Apache-2.0.txt).
+The speech command vocabulary and the game logic are local to SunnyBlocks.

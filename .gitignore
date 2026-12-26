@@ -1,0 +1,15 @@
+.build/
+*.apk
+*.idsig
+*.keystore
+*.jks
+*.p12
+*.pem
+local.properties
+.env*
+node_modules/
+__pycache__/
+.DS_Store
+Thumbs.db
+/*.png
+/*.wav
