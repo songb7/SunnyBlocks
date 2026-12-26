@@ -16,6 +16,7 @@ function initVoice(){
  else resumeVoice()
 }
 function askVoice(){
+ el('dialogTitle').textContent='小爱同学'
  el('consent').hidden=false;el('picker').hidden=true;veil.hidden=false
 }
 function resumeVoice(){
@@ -162,15 +163,12 @@ function hear(text){
  if(art&&(motif||order)&&!build){
   let name=motif?motif[0]:order.design.name
   if(learn)startDrawingLesson(name,paint)
-  else {autoArt(name,paint);if(animation)speak(drawingTips[name])}
+  else demonstrateArt(name,paint)
   return
  }
  if(order){
   if(learn){startBlocks(plans.findIndex(([title])=>title.includes(order.design.name)));return}
-  if(inStudio)closeStudio()
-  if(guide>=0)leaveGuide()
-  choosing=false;startBuild(order.design,order.paint);draw()
-  if(job)speak('先搭好底下的一层，再一层层往上叠。')
+  demonstrateBlocks(order.design,order.paint)
   return
  }
  if(learn&&!(paint>=0)&&!/打开|回到|退出|返回/.test(t)){
@@ -194,41 +192,88 @@ function hear(text){
  }
  ask('either','我没听清，你可以说，教我画画，或者教我搭积木。')
 }
-function openAssistant(){
+function demonstrateArt(name,paint=-1){
+ autoArt(name,paint)
+ if(animation)speak(drawingTips[name])
+}
+function demonstrateBlocks(design,paint=-1){
+ if(inStudio)closeStudio()
+ if(guide>=0)leaveGuide()
+ choosing=false;startBuild(design,paint);draw()
+ if(job)speak('先搭好底下的一层，再一层层往上叠。')
+}
+function openAssistant(){openGallery(inStudio,true)}
+function openGallery(painting,assistant=false){
+ if(job||animation){say('请等小爱完成，或先取消');return}
  finishStroke();release()
- setLessonMode(false)
- el('voiceSound').textContent=sound?'声音已开':'声音已关'
+ el('dialogTitle').textContent=assistant?'小爱同学':'创作图册'
+ el('audioPanel').hidden=!assistant
  el('consent').hidden=true;el('picker').hidden=false;veil.hidden=false
- updateVoice();chooseTab(inStudio)
+ el('dialog').scrollTop=0
+ soundControls();outputStatus();updateVoice()
+ chooseTab(painting);setLessonMode(false)
+}
+function showExample(){
+ const drawing=el('tabDraw').classList.contains('active')
+ const verb=drawing?'画':'搭'
+ el('example').textContent=micState==='ready'?'试着说“小爱同学，'+(teachingMode?'教我':'')+verb+'一座城堡”':
+  teachingMode?'点一张图，跟小爱一步一步'+verb:'点一张图，小爱会自动'+verb+'出来'
+}
+function pictureCard(button,name,map){
+ const thumb=document.createElement('canvas')
+ thumb.width=256;thumb.height=200
+ const c=thumb.getContext('2d')
+ if(map){
+  const previous=g
+  try{
+   g=c;g.lineJoin=g.lineCap='round'
+   let points=[]
+   map.forEach((stack,id)=>stack.forEach((_,z)=>{
+    const i=Math.floor(id/7),j=id%7
+    points.push([i-j,(i+j-6)*.49-z*1.11])
+   }))
+   const xs=points.map(p=>p[0]),ys=points.map(p=>p[1])
+   const l=Math.min(...xs)-1.2,r=Math.max(...xs)+1.2,t=Math.min(...ys)-2.1,b=Math.max(...ys)+.7
+   const scale=Math.min(234/(r-l),183/(b-t))
+   miniature(map,128-(r+l)*scale/2,100-(t+b)*scale/2,scale)
+  }finally{g=previous}
+ }else renderPicture(c,{name,x:128,y:100,scale:.39})
+ button.append(thumb,name)
 }
 function chooseTab(painting){
+ el('tabDraw').textContent='画一画 · '+drawingNames.length
+ el('tabBuild').textContent='搭积木 · '+buildings.length
  el('tabDraw').classList.toggle('active',painting);el('tabBuild').classList.toggle('active',!painting)
- el('example').textContent=nativeMic?(painting?'说“小爱同学，教我画城堡”':'说“小爱同学，教我搭城堡”'):'选中“跟着学”，再点图案听讲解'
+ el('autoMode').textContent=painting?'自动画':'自动搭'
+ showExample()
  let list=el('choices')
  list.innerHTML='';list.scrollTop=0
  buttonsFor(painting?drawingNames:buildings,'choices',(button,subject)=>{
-  let thumb=document.createElement('canvas')
-  thumb.width=192;thumb.height=150
   let name=painting?subject:subject.name
-  renderPicture(thumb.getContext('2d'),{name,x:96,y:75,scale:.29})
-  button.append(thumb,name)
+  const plan=painting?-1:plans.findIndex(([title])=>title.includes(name))
+  pictureCard(button,name,painting?null:subject.map)
+  if(!painting&&(progress[plan]||earned.includes(plan))){
+   button.dataset.progress=progress[plan]&&progress[plan]<steps[plan].length?
+    progress[plan]+'/'+steps[plan].length:'★'
+  }
   button.onclick=()=>{
    closeVoice()
    if(teachingMode){
     if(painting)startDrawingLesson(name)
-    else startBlocks(plans.findIndex(([title])=>title.includes(name)))
+    else startBlocks(plan)
     return
    }
-   if(painting)autoArt(name)
-   else{
-    if(inStudio)closeStudio()
-    if(guide>=0)leaveGuide()
-    startBuild(subject);draw()
-   }
+   if(painting)demonstrateArt(name)
+   else demonstrateBlocks(subject)
   }
  })
 }
 el('tabDraw').onclick=()=>chooseTab(true)
 el('tabBuild').onclick=()=>chooseTab(false)
+buttonsFor(['城堡','小兔','彩虹','火箭'],'favorites',(button,name)=>{
+ pictureCard(button,name)
+ button.onclick=()=>startDrawingLesson(name)
+})
+el('gallery').onclick=el('moreArt').onclick=()=>openGallery(true)
 toolButton(el('talk'),openAssistant)
 el('dismiss').onclick=closeVoice

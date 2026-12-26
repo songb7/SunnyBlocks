@@ -3,6 +3,7 @@ const el=id=>document.getElementById(id)
 const studio=el('studio'),sheet=el('sheet'),brush=sheet.getContext('2d'),veil=el('veil'),wand=el('wand'),trail=el('trail')
 let inStudio=false,page=0,pages=[[],[],[]],redos=[[],[],[]],animation,stroke,penId,view,penColor=4,thickness=1,erasing=false,msgTimer
 const widths=[4,10,23]
+let freeArt=false
 try{
  let stored=JSON.parse(localStorage.painting)
  if(stored){pages=stored.pages;page=stored.page}
@@ -21,13 +22,11 @@ function openStudio(){
  if(guide>=0)leaveGuide()
  release();choosing=false;inStudio=true
  studio.hidden=false;canvas.hidden=true
- try{localStorage.mode='art'}catch(e){}
  sizePaper();tools()
 }
 function closeStudio(){
  finishStroke();endArtLesson();stopArt();inStudio=false
  studio.hidden=true;canvas.hidden=false
- try{localStorage.mode='blocks'}catch(e){}
  resize()
 }
 function buttonsFor(list,parent,setup){
@@ -49,6 +48,7 @@ function toolButton(button,action){
  button.onclick=e=>{if(!e.detail)action()}
 }
 function tools(){
+ el('ideas').hidden=!!(freeArt||animation||stroke||artLesson||pages[page].length)
  el('artUndo').disabled=!pages[page].length&&!animation
  el('artRedo').disabled=!redos[page].length||!!animation
  el('folio').textContent=(page+1)+' / '+pages.length
@@ -57,14 +57,15 @@ function tools(){
  Array.from(el('sizes').children).forEach((b,i)=>b.classList.toggle('active',i===thickness))
  Array.from(el('palette').children).forEach((b,i)=>b.classList.toggle('active',i===penColor&&!erasing))
 }
-function selectInk(index){penColor=index;erasing=false;tools()}
+function selectInk(index){penColor=index;erasing=false;freeArt=true;tools()}
+el('freeArt').onclick=()=>selectInk(penColor)
 buttonsFor(inks,'palette',(b,c,i)=>{
  b.style.setProperty('--c',c);b.setAttribute('aria-label',inkNames[i]+'色')
  toolButton(b,()=>selectInk(i))
 })
 buttonsFor(widths,'sizes',(b,w,i)=>{
  b.innerHTML='<i style="width:'+w+'px;height:'+w+'px"></i>'
- b.setAttribute('aria-label',['细','中','粗'][i]+'笔');toolButton(b,()=>{thickness=i;tools()})
+ b.setAttribute('aria-label',['细','中','粗'][i]+'笔');toolButton(b,()=>{thickness=i;freeArt=true;tools()})
 })
 toolButton(el('pen'),()=>selectInk(penColor))
 toolButton(el('rubber'),()=>{erasing=true;tools()})
@@ -158,6 +159,7 @@ function finishStroke(){
 }
 sheet.onpointerdown=e=>{
  if(stroke||animation||e.button!==0)return
+ el('ideas').hidden=true
  sheet.setPointerCapture(e.pointerId)
  penId=e.pointerId
  stroke={xy:[],width:widths[thickness]*(erasing?2.7:1),c:inks[penColor],erase:erasing,rx:0,ry:0}

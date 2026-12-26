@@ -3,6 +3,9 @@ import android.app.Activity;
 import android.Manifest;
 import android.content.pm.PackageManager;
 import android.content.res.AssetFileDescriptor;
+import android.media.AudioAttributes;
+import android.media.AudioDeviceInfo;
+import android.media.AudioManager;
 import android.media.MediaPlayer;
 import java.io.IOException;
 import android.os.Bundle;
@@ -17,6 +20,7 @@ public class MainActivity extends Activity {
     private int pending = -1;
     public void onCreate(Bundle state) {
         super.onCreate(state);
+        setVolumeControlStream(AudioManager.STREAM_MUSIC);
         game = new WebView(this);
         voice = new VoiceInput(this,game);
         setContentView(game);
@@ -26,6 +30,7 @@ public class MainActivity extends Activity {
         settings.setAllowContentAccess(false);
         settings.setAllowFileAccess(false);
         settings.setBlockNetworkLoads(true);
+        settings.setMediaPlaybackRequiresUserGesture(false);
         game.addJavascriptInterface(new Object(){
             @JavascriptInterface public void listen(int token){
                 runOnUiThread(() -> {
@@ -46,6 +51,13 @@ public class MainActivity extends Activity {
             }
             @JavascriptInterface public void quiet(){
                 runOnUiThread(() -> stopLine());
+            }
+            @JavascriptInterface public int mediaVolume(){
+                AudioManager manager=getSystemService(AudioManager.class);
+                if(manager==null)return -1;
+                int max=manager.getStreamMaxVolume(AudioManager.STREAM_MUSIC);
+                if(max<=0)return -1;
+                return Math.round(100f*manager.getStreamVolume(AudioManager.STREAM_MUSIC)/max);
             }
         },"IslandVoice");
         game.setWebViewClient(new WebViewClient(){
@@ -68,16 +80,43 @@ public class MainActivity extends Activity {
     private void playLine(int id,int sequence){
         if(!foreground||isDestroyed())return;
         stopLine();
-        player=new MediaPlayer();
         try(AssetFileDescriptor fd=getAssets().openFd("voice/"+id+".wav")){
+            player=new MediaPlayer();
+            player.setAudioAttributes(new AudioAttributes.Builder()
+                .setUsage(AudioAttributes.USAGE_MEDIA)
+                .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH).build());
             player.setDataSource(fd.getFileDescriptor(),fd.getStartOffset(),fd.getLength());
             player.setOnCompletionListener(p -> endLine(p,sequence,true));
             player.setOnErrorListener((p,what,extra) -> {endLine(p,sequence,false);return true;});
-            player.setOnPreparedListener(p -> {if(p==player&&foreground)p.start();});
+            player.setOnPreparedListener(p -> {
+                if(p!=player||!foreground)return;
+                try{p.start();}
+                catch(IllegalStateException e){endLine(p,sequence,false);return;}
+                game.postDelayed(() -> reportOutput(p,sequence),150);
+            });
             player.prepareAsync();
         }catch(IOException|RuntimeException error){
             endLine(player,sequence,false);
         }
+    }
+    private void reportOutput(MediaPlayer source,int sequence){
+        if(source!=player||!foreground||isDestroyed()||android.os.Build.VERSION.SDK_INT<28)return;
+        AudioDeviceInfo output=source.getRoutedDevice();
+        if(output==null)return;
+        String label;
+        switch(output.getType()){
+            case AudioDeviceInfo.TYPE_BUILTIN_SPEAKER: label="扬声器";break;
+            case AudioDeviceInfo.TYPE_BLUETOOTH_A2DP:
+            case AudioDeviceInfo.TYPE_BLUETOOTH_SCO:
+            case AudioDeviceInfo.TYPE_BLE_HEADSET:
+            case AudioDeviceInfo.TYPE_BLE_SPEAKER: label="蓝牙设备";break;
+            case AudioDeviceInfo.TYPE_WIRED_HEADSET:
+            case AudioDeviceInfo.TYPE_WIRED_HEADPHONES:
+            case AudioDeviceInfo.TYPE_USB_HEADSET: label="耳机";break;
+            case AudioDeviceInfo.TYPE_BUILTIN_EARPIECE: label="听筒";break;
+            default: label="其他音频设备";
+        }
+        game.evaluateJavascript("audioOutput("+sequence+",'"+label+"')",null);
     }
     public void onWindowFocusChanged(boolean focused) {
         super.onWindowFocusChanged(focused);

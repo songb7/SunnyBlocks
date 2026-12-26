@@ -3,19 +3,61 @@ let speech=null,sequence=0,pendingLine=null,lastLine='',speakingUntil=0
 let artLesson=null,paused=false,teachingMode=false
 const ack='我在。'
 const nativeSound=window.IslandVoice&&typeof IslandVoice.speak==='function'
+let webSound=nativeSound&&localStorage.voicePlayer==='web'
+function soundControls(){
+ el('voiceSound').textContent=sound?'声音已开':'声音已关'
+ el('voiceSound').setAttribute('aria-pressed',sound)
+ el('testSound').textContent=sound?'试听声音':'开启并试听'
+ el('talk').classList.toggle('muted',!sound)
+ el('playerChoice').hidden=!nativeSound
+ el('playerChoice').textContent=webSound?'换回系统播放':'改用备用播放'
+}
+function outputStatus(route=''){
+ let volume=nativeSound&&IslandVoice.mediaVolume?IslandVoice.mediaVolume():-1
+ let status=!sound?'游戏声音已关':volume===0?'媒体已静音，请按音量＋键':
+  [route,volume>=0?'媒体音量 '+volume+'%':'',webSound?'备用播放':''].filter(Boolean).join(' · ')
+ el('soundStatus').textContent=status||'可以直接试听，无需打开麦克风'
+ return volume
+}
+function audioOutput(id,route){
+ if(speech&&speech.id===id&&!speech.audio)outputStatus(route)
+}
 function quietLine(force=false){
  pendingLine=null
  if(!speech||(!force&&speech.text===ack))return
  clearTimeout(speech.timer)
- if(nativeSound)IslandVoice.quiet()
- else speech.audio.pause()
+ if(speech.audio)speech.audio.pause()
+ else IslandVoice.quiet()
  speech=null
 }
 function spoken(id,ok=true){
+ if(!speech||speech.id!==id||speech.audio)return
+ if(!ok){
+  IslandVoice.quiet()
+  playWeb(id)
+  return
+ }
+ finishLine(id,true)
+}
+function playWeb(id){
+ clearTimeout(speech.timer)
+ let [clip,ms]=recordings[speech.text]
+ const audio=speech.audio=new Audio('voice/'+clip+'.wav')
+ if(nativeSound)outputStatus(webSound?'':'已切换备用播放')
+ speech.timer=setTimeout(()=>finishLine(id,false),ms+2300)
+ audio.onended=()=>finishLine(id,true)
+ audio.onerror=()=>finishLine(id,false)
+ audio.play().catch(()=>finishLine(id,false))
+}
+function finishLine(id,ok){
  if(!speech||speech.id!==id)return
  let current=speech
  clearTimeout(current.timer);speech=null
- if(!ok&&sound)say(current.text)
+ if(!ok&&sound){
+  if(current.audio)current.audio.pause()
+  el('soundStatus').textContent='播放失败，请切换播放方式再试听'
+  say('声音播放失败，点小爱同学检查声音')
+ }
  if(current.text!==ack)speakingUntil=performance.now()+950
  if(pendingLine){
   let nextLine=pendingLine;pendingLine=null
@@ -31,29 +73,47 @@ function speak(text,caption=true){
  quietLine(true)
  let record=recordings[text]
  if(caption)say(text,text===ack?820:record?Math.max(1550,record[1]):2400)
- if(!sound||!record)return
- let id=++sequence
- speech={id,text,timer:setTimeout(()=>spoken(id,false),record[1]+2300)}
- if(nativeSound)IslandVoice.speak(record[0],id)
- else{
-  const audio=speech.audio=new Audio('voice/'+record[0]+'.wav')
-  audio.onended=()=>spoken(id)
-  audio.onerror=()=>spoken(id,false)
-  audio.play().catch(()=>spoken(id,false))
+ if(!sound){
+  if(text===ack)say('我在。游戏已静音，点小爱同学开启声音')
+  return
  }
+ if(!record)return
+ if(outputStatus()===0)say('媒体已静音，请按音量＋键')
+ let id=++sequence
+ speech={id,text}
+ if(!nativeSound||webSound)return playWeb(id)
+ speech.timer=setTimeout(()=>spoken(id,false),record[1]+1600)
+ try{IslandVoice.speak(record[0],id)}catch(e){spoken(id,false)}
 }
 function toggleSound(){
  sound=!sound
  if(!sound)quietLine(true)
  else speak('好啦，现在能听到我的声音了。')
- el('voiceSound').textContent=sound?'声音已开':'声音已关'
+ soundControls();outputStatus()
  save();draw()
+}
+function testVoice(){
+ quietLine(true)
+ if(!sound){sound=true;soundControls();save();draw()}
+ const previous=lastLine
+ speak('好啦，现在能听到我的声音了。',false)
+ lastLine=previous
+}
+el('testSound').onclick=testVoice
+el('playerChoice').onclick=()=>{
+ webSound=!webSound
+ localStorage.voicePlayer=webSound?'web':'native'
+ soundControls();testVoice()
 }
 function studying(){return !!artLesson||!inStudio&&!!next()}
 function setLessonMode(on){
  teachingMode=on
+ el('picker').classList.toggle('learning',on)
  el('lessonMode').classList.toggle('active',on)
- el('lessonMode').textContent=on?'跟着学 ✓':'跟着学'
+ el('autoMode').classList.toggle('active',!on)
+ el('lessonMode').setAttribute('aria-pressed',on)
+ el('autoMode').setAttribute('aria-pressed',!on)
+ showExample()
 }
 function startBlocks(index){
  closeVoice()
@@ -107,14 +167,14 @@ function startDrawingLesson(name,paint=-1){
  el('teacher').hidden=false;el('sample').hidden=false
  studio.classList.add('learning')
  paused=false
- sizePaper();explainDrawing()
+ tools();sizePaper();explainDrawing()
 }
 function endArtLesson(){
  if(!artLesson)return
  quietLine();artLesson=null;paused=false
  el('teacher').hidden=true;el('sample').hidden=true
  studio.classList.remove('learning')
- sizePaper()
+ tools();sizePaper()
 }
 function demoFrame(){
  if(!artLesson)return
@@ -213,7 +273,8 @@ toolButton(el('endClass'),endArtLesson)
 toolButton(el('nextStep'),advanceLesson)
 toolButton(el('prevStep'),previousStep)
 toolButton(el('replay'),repeatStep)
-el('lessonMode').onclick=()=>setLessonMode(!teachingMode)
+el('lessonMode').onclick=()=>setLessonMode(true)
+el('autoMode').onclick=()=>setLessonMode(false)
 el('voiceSound').onclick=toggleSound
 const drawingTips={
  城堡:'看，长方形的高塔，戴上了三角形的帽子。',灯塔:'灯塔上面窄，下面宽，顶上有一盏灯。',小屋:'三角形做屋顶，长方形做墙。',学校:'中间画时钟，两边的窗户排排坐。',高楼:'一层一层向上数，每层都有小窗户。',风车:'四片叶子，都从中间的小圆伸出来。',双子塔:'画两栋一样高的楼，像一对双胞胎。',别墅:'先画大房子，中间再添一座小楼。',宝塔:'从下往上画，每一层都小一点。',太阳:'画个大圆，周围加上短短的太阳光。',彩虹:'用不同的颜色，画一道道弯弯的桥。',小花:'花心是个圆，花瓣围着它排一圈。',小兔:'长耳朵，圆脸蛋，再画两只小眼睛。',小猫:'尖尖的耳朵，圆圆的脸，两边添胡须。',小狗:'小狗的耳朵，像两个长长的椭圆。',火箭:'尖尖的火箭头，圆圆的小舷窗。',蝴蝶:'左边画好，右边像照镜子一样画。',大树:'先画树干，再添上蓬松的树冠。',小鱼:'椭圆的身体，配上会摇的尾巴。',汽车:'画个长方形，再画两个圆做车轮。',爱心:'两边的弧线，在下面碰成一个尖角。',苹果:'两条圆弧，顶上加一片小叶子。',雪人:'大雪球上面，叠一个小雪球。',星星:'数一数，星星有五个尖角。',白云:'让三个小圆弧手拉手，变成一朵云。'

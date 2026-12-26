@@ -10,8 +10,12 @@ body>canvas{display:block;width:100vw;height:100vh}
 <canvas aria-label="积木小岛"></canvas>
 <section id="studio" hidden>
  <header>
-  <button id="backIsland" aria-label="回到积木小岛"><svg viewBox="0 0 28 28"><path d="M12 6L4 14L12 22M4 14H24"/></svg>积木</button>
-  <button id="talk"><svg viewBox="0 0 28 28"><path d="M10 6A4 4 0 0 1 18 6V13A4 4 0 0 1 10 13ZM6 13A8 8 0 0 0 22 13M14 21V26M10 26H18"/></svg>小爱同学</button>
+  <div id="brand"><svg viewBox="0 0 48 48"><path d="M23 3C10 3 1 13 2 26c1 11 13 22 26 19 7-2 5-6 2-9-4-5 1-9 7-9 14 0 11-24-14-24Z" fill="#fffaf0" stroke="#286392" stroke-width="2.4"/><circle cx="13" cy="20" r="4.6" fill="#fe6c69"/><circle cx="25" cy="12" r="4.6" fill="#ffbc32"/><circle cx="37" cy="17" r="4.6" fill="#27c897"/><circle cx="16" cy="33" r="4.6" fill="#5984ff"/></svg>我的画板</div>
+  <div class="group" id="playModes">
+   <button id="gallery"><svg viewBox="0 0 28 28"><path fill="#bde9ff" d="M2 5Q9 3 14 7Q19 3 26 5V23Q19 21 14 25Q9 21 2 23Z"/><path d="M14 7V24M6 11L10 12M6 16L10 17M18 12L22 11M18 17L22 16"/></svg>图册</button>
+   <button id="talk" aria-label="小爱同学和声音设置"><svg viewBox="0 0 28 28"><path d="M10 6A4 4 0 0 1 18 6V13A4 4 0 0 1 10 13ZM6 13A8 8 0 0 0 22 13M14 21V26M10 26H18"/></svg>小爱<span>同学</span></button>
+   <button id="backIsland" aria-label="去搭积木"><svg viewBox="0 0 28 28"><path fill="#ffb349" d="M3 9L14 3L25 9V21L14 26L3 21Z"/><path fill="#ffe16a" d="M3 9L14 3L25 9L14 15Z"/><path d="M14 15V26"/></svg>积木</button>
+  </div>
   <div class="group">
    <button id="artUndo" aria-label="撤销"><svg viewBox="0 0 28 28"><path d="M10 5L4 11L10 17M5 11H16A6 6 0 0 1 16 23H12"/></svg></button>
    <button id="artRedo" aria-label="重做"><svg viewBox="0 0 28 28"><path d="M18 5L24 11L18 17M23 11H12A6 6 0 0 0 12 23H16"/></svg></button>
@@ -25,7 +29,16 @@ body>canvas{display:block;width:100vw;height:100vh}
    <button id="prevStep">上一步</button><button id="replay">再讲一遍</button><button id="nextStep">下一步</button>
   </div>
  </section>
- <main id="paper"><canvas id="sample" hidden></canvas><canvas id="sheet" aria-label="画纸"></canvas><svg id="trace"><path id="trail" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg><span id="wand" hidden>✦</span></main>
+ <main id="paper">
+  <canvas id="sample" hidden></canvas><canvas id="sheet" aria-label="画纸"></canvas>
+  <svg id="trace"><path id="trail" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg><span id="wand" hidden>✦</span>
+  <section id="ideas" hidden>
+   <h2>今天想画什么？</h2>
+   <p>在纸上直接画，或选一幅跟着小爱学</p>
+   <div id="favorites"></div>
+   <div class="group"><button id="freeArt">自由画</button><button id="moreArt">全部图册 →</button></div>
+  </section>
+ </main>
  <aside>
   <div id="tools">
    <button id="pen" aria-label="画笔"><svg viewBox="0 0 28 28"><path fill="#ffc852" d="M4 24L6 17L20 3Q22 1 26 7L11 22Z"/><path d="M6 17L11 22M17 6L22 11"/></svg></button>
@@ -39,7 +52,7 @@ body>canvas{display:block;width:100vw;height:100vh}
 </section>
 <div id="veil" hidden>
  <div id="dialog" role="dialog" aria-label="小爱同学">
-  <h2>小爱同学</h2>
+  <div id="dialogHead"><h2 id="dialogTitle">小爱同学</h2><button id="dismiss" aria-label="关闭">×</button></div>
   <div id="consent" hidden>
    <p>要开启语音唤醒吗？</p>
    <p>开启后，游戏在前台时会持续使用麦克风，在本机听取唤醒词。切到后台就会停止，不保存录音。</p>
@@ -48,19 +61,23 @@ body>canvas{display:block;width:100vw;height:100vh}
    <button id="skipMic">暂不开启</button>
   </div>
   <div id="picker" hidden>
+   <div id="audioPanel">
+    <div class="audioTools"><button id="voiceSound"></button><button id="testSound">试听声音</button><button id="playerChoice">改用备用播放</button></div>
+    <p id="soundStatus" role="status"></p>
+    <button id="switchMic"></button>
+   </div>
+   <div id="tabs"><button id="tabDraw"></button><button id="tabBuild"></button></div>
+   <div id="modeTools"><button id="autoMode">自动画</button><button id="lessonMode">跟着学</button></div>
    <p id="example"></p>
-   <button id="switchMic"></button>
-   <div id="modeTools"><button id="voiceSound"></button><button id="lessonMode">跟着学</button></div>
-   <div id="tabs"><button id="tabDraw">画一画</button><button id="tabBuild">搭积木</button></div>
    <div id="choices"></div>
-   <button id="dismiss">返回</button>
   </div>
  </div>
 </div>
 <div id="message" role="status" hidden></div>
 <script>
 'use strict'
-const canvas=document.querySelector('canvas'),g=canvas.getContext('2d')
+const canvas=document.querySelector('canvas')
+let g=canvas.getContext('2d')
 const colors=['#ff5349','#ff9625','#ffd644','#39c987','#318aff','#a775fa']
 const names=['方块','屋顶','窗户','小树','拆除','大门','屋檐','风车','时钟']
 let W,H,U,Y,A,B,Z,X,O,turn=0,kind=0,color=4,sound=true,undo=[],hits=[],buttons=[],drag,notice='',until=0,particles=[],frame,ctx,choosing=false
@@ -98,7 +115,7 @@ function rebuild(){
 }
 try{
  const data=JSON.parse(localStorage.island)
- sound=data.sound;turn=data.turn
+ sound=data.sound!==false;turn=data.turn
  if(data.views)views=data.views
  if(data.worlds)({worlds,slot,guide,earned,progress,freeTurn}=data)
  else worlds[0]=data.board
@@ -354,7 +371,7 @@ function finished(){
  }
  label(plans[guide][0]+'搭好啦！',X,Y+80*u,22*u)
  pill(X-82*u,Y+133*u,147,'回到我的岛',leaveGuide,'#d9f3ff')
- pill(X+82*u,Y+133*u,147,'再搭一个',()=>{leaveGuide();choosing='plans'},'#ffdf63')
+ pill(X+82*u,Y+133*u,147,'再搭一个',()=>{leaveGuide();openGallery(false);setLessonMode(true)},'#ffdf63')
  for(let s of [-1,1])button(X+s*155*u,Y-40*u,'rotate',()=>{turn=(turn+s+4)%4;save();beep(370)},-s)
 }
 function undoBlock(){
@@ -426,7 +443,7 @@ function hud(){
   pill(X,103*u,130,'　小爱同学',openAssistant,'#ffdd56','#704015')
   icon('mic',X-43*u,103*u)
   oval(X+53*u,90*u,5*u,5*u,voiceLight(),'white',1.6*u)
-  pill(X-128*u,103*u,105,'　图纸屋',()=>choosing='plans')
+  pill(X-128*u,103*u,105,'　图册',()=>openGallery(false))
   star(X-159*u,103*u,11*u,'#ffb117')
   pill(X+128*u,103*u,105,'　我的岛',()=>choosing='worlds')
   block(X+97*u,107*u,9*u,0,4)
@@ -453,34 +470,27 @@ function chooseIsland(){
  hits=[];buttons=[]
  let u=U,y=H/2,menu=choosing
  g.fillStyle='#10305488';g.fillRect(0,0,W,H)
- let catalogue=menu==='plans'||menu==='worlds'
+ let catalogue=menu==='worlds'
  let h=catalogue?426:286
  box(X-171*u,y-h*u/2,342*u,h*u,28*u,'#fffbee','white',3*u)
- label(({plans:'图纸屋',worlds:'我的小岛',reset:guide<0?'重新搭建？':'重新练习？'})[menu],X,y-(h/2-34)*u,23*u)
+ label(({worlds:'我的小岛',reset:guide<0?'重新搭建？':'重新练习？'})[menu],X,y-(h/2-34)*u,23*u)
  if(catalogue){
-  let plansMode=menu==='plans'
-  ;(plansMode?plans.slice(0,4):worlds.map((v,i)=>['小岛 '+(i+1),v])).forEach(([name,a],i)=>{
+  worlds.forEach((a,i)=>{
    let cx=X+(i%2-.5)*157*u,cy=y+(Math.floor(i/2)-.5)*145*u
-   let selected=!plansMode&&slot===i
+   let selected=slot===i
    box(cx-73*u,cy-67*u,146*u,134*u,18*u,'#dcf5fa',selected?'#259df5':'#b3e2ed',2*u)
-   if(a.some(s=>s.length))miniature(a,cx,cy+19*u,(plansMode?11:8)*u)
+   if(a.some(s=>s.length))miniature(a,cx,cy+19*u,8*u)
    else label('＋',cx,cy-12*u,36*u,'#54aed3')
-   if(plansMode&&earned.includes(i))star(cx+54*u,cy-49*u,13*u,'#ffb721')
-   let count=plansMode?progress[i]:0
-   label(name+(selected?'  ·  当前':count&&count<steps[i].length?'  '+count+'/'+steps[i].length:''),cx,cy+46*u,15*u)
+   label('小岛 '+(i+1)+(selected?'  ·  当前':''),cx,cy+46*u,15*u)
    buttons.push([cx,cy,73*u,67*u,()=>{
-    if(plansMode){
-     startBlocks(i);return
-    }else if(slot!==i){
+    if(slot!==i){
      slot=i;board=worlds[i];undo=[];camera=views[i];turn=camera.rotation
     }
     choosing=false;until=0;save()
    }])
   })
-  if(!plansMode){
-   label('每座小岛',X+78*u,y+58*u,16*u)
-   label('都会自动保存',X+78*u,y+85*u,16*u)
-  }
+  label('每座小岛',X+78*u,y+58*u,16*u)
+  label('都会自动保存',X+78*u,y+85*u,16*u)
   pill(X,y+174*u,165,'继续玩',()=>choosing=false,'#ffdf63')
  }else{
   pill(X,y-41*u,246,guide<0?'清空这座小岛':'从头开始',()=>{
@@ -565,11 +575,11 @@ function pick(x,y){
 }
 function goBack(){
  if(!veil.hidden)closeVoice()
- else if(inStudio){if(animation)stopArt();else if(artLesson)endArtLesson();else closeStudio()}
+ else if(inStudio){if(animation)stopArt();else if(artLesson)endArtLesson();else return false}
  else if(job)stopBuild()
  else if(choosing)choosing=false
  else if(guide>=0)leaveGuide()
- else return false
+ else openStudio()
  release();draw();return true
 }
 </script>
@@ -583,6 +593,6 @@ function goBack(){
 <script>
 sea.onload=draw;sea.src='sea.png'
 window.onresize=()=>{resize();if(inStudio)sizePaper()}
-resize();if(localStorage.mode==='art')openStudio()
+soundControls();openStudio();resize()
 initVoice()
 </script></html>
