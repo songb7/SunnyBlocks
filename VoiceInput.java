@@ -18,14 +18,16 @@ final class VoiceInput {
     private static final int RATE = 16000;
     private final Activity owner;
     private final WebView game;
+    private final CloudTalk cloud;
     private final ExecutorService worker = Executors.newSingleThreadExecutor();
     private volatile int current = -1;
     private Model model;
     private String grammar;
 
-    VoiceInput(Activity owner, WebView game) {
+    VoiceInput(Activity owner, WebView game,CloudTalk cloud) {
         this.owner=owner;
         this.game=game;
+        this.cloud=cloud;
     }
 
     void event(int token, String type, String text) {
@@ -36,12 +38,17 @@ final class VoiceInput {
     private void publish(int token, String type, String text) {
         owner.runOnUiThread(() -> {
             if (current!=token) return;
+            if(cloud!=null){
+                if(type.equals("result"))cloud.localResult(text);
+                else if(!type.equals("ready"))cloud.disable();
+            }
             if (!type.equals("ready") && !type.equals("result")) current=-1;
             event(token,type,text);
         });
     }
 
     void cancel() {
+        if(cloud!=null)cloud.cancelTurn();
         int token=current;
         current=-1;
         if(token>=0) event(token,"cancel","");
@@ -103,9 +110,18 @@ final class VoiceInput {
             if(mic.getRecordingState()!=AudioRecord.RECORDSTATE_RECORDING)throw new IOException("No microphone");
             publish(token,"ready","");
             short[] samples=new short[1600];
+            boolean capturing=false;
             while(current==token){
+                // A read already in progress when the acknowledgement ends stays local.
+                SpeechWindow window=cloud==null?null:cloud.recording();
                 int count=mic.read(samples,0,samples.length);
                 if(count<0)throw new IOException("Microphone unavailable");
+                if(window!=null){
+                    if(count>0)cloud.consume(window,samples,count);
+                    capturing=true;
+                    continue;
+                }
+                if(capturing){recognizer.reset();capturing=false;}
                 if(count>0&&recognizer.acceptWaveForm(samples,count)){
                     String text=new JSONObject(recognizer.getResult()).optString("text");
                     if(!text.isEmpty())publish(token,"result",text);

@@ -1,10 +1,18 @@
-# 积木小岛 · SunnyBlocks 5.2.1
+# 积木小岛 · SunnyBlocks
 
 游戏打开就是画板。用手指或触控笔自由画，选一张图跟着小爱同学学画，或切换到积木小岛搭建筑。普通话识别和 156 条女声讲解都在本机运行。
 
 ![画板首页](docs/painting.png)
 
-## 安装与玩法
+## 5.3.3 千问体验版
+
+[下载 5.3.3 安卓安装包](https://github.com/songb7/SunnyBlocks/releases/download/v5.3.3/SunnyBlocks-5.3.3-bailian-test.apk) · [家长配置指南](docs/Bailian-test.md) · [版本说明与校验文件](https://github.com/songb7/SunnyBlocks/releases/tag/v5.3.3)
+
+可覆盖安装 5.3 系列测试版，也可与 5.2.1 正式版并存。两款应用的本地作品各自独立。5.3.3 新增千问 AI 平台北京地址支持，保留百炼 DashScope 地址。
+
+默认离线。家长可在「小爱同学 → 家长设置」填写自己的 API Key，选择在本机加密保存。开启千问后，先单独喊“小爱同学”，等“我在”后再提问。语音识别、对话和朗读可能产生费用。
+
+## 5.2.1 离线正式版与通用玩法
 
 [下载 5.2.1 安卓安装包](https://github.com/songb7/SunnyBlocks/releases/download/v5.2.1/SunnyBlocks-5.2.1.apk) · [正式版说明和校验文件](https://github.com/songb7/SunnyBlocks/releases/tag/v5.2.1)
 
@@ -34,9 +42,9 @@
 
 ## 隐私与限制
 
-麦克风可选。开启语音唤醒后，游戏在前台持续监听，切到后台停止。游戏不申请联网权限，不保存录音。画作、积木作品和进度保存在本机。点小爱同学可以关闭麦克风或声音。
+麦克风可选。开启语音唤醒后，游戏在前台持续监听，切到后台停止。本机不保存录音。画作、积木作品和进度保存在本机。点小爱同学可以关闭麦克风或声音。
 
-小爱同学是游戏内的离线助手，使用预设的指令、课程和问答。当前支持普通话，口音、环境噪声和扬声器回声可能影响识别。
+5.2.1 不申请联网权限。5.3.3 申请联网权限，家长开启千问后，每次单独唤醒并应答后最多发送 8 秒语音到所选服务。对话使用识别文字、当前课程和最近最多 3 轮文字，聊天回复可发送给语音合成服务。切到后台即关闭联网会话。建议设置锁屏密码并由家长陪同。请勿在 GitHub 提交密钥或儿童录音。
 
 ## 从源码构建
 
@@ -48,6 +56,8 @@ powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\build.ps1
 ```
 
 首次准备会从 Google、Maven Central 和 Vosk 下载 Android SDK 35、构建工具、语音库及中文模型，校验 SHA-256 后放进 `.build`。请先确认适用的 SDK 和第三方许可。之后可离线构建。输出为根目录下的 `SunnyBlocks.apk`。
+
+如需构建千问测试版，运行 `powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\build.ps1 -Bailian`，输出为 `SunnyBlocks-5.3.3-bailian-test.apk`。
 
 构建脚本在本机生成调试签名，私钥不随源码发布。自行构建的包通常无法覆盖安装 Releases 中的包。要保留作品，请勿为测试另一签名而直接卸载原应用。
 

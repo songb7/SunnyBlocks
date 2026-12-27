@@ -20,6 +20,7 @@ import android.webkit.*;
 public class MainActivity extends Activity {
     private WebView game;
     private VoiceInput voice;
+    private CloudTalk cloud;
     private final ExecutorService playback=Executors.newSingleThreadExecutor();
     private volatile int generation;
     private boolean foreground;
@@ -28,7 +29,11 @@ public class MainActivity extends Activity {
         super.onCreate(state);
         setVolumeControlStream(AudioManager.STREAM_MUSIC);
         game = new WebView(this);
-        voice = new VoiceInput(this,game);
+        if(getPackageName().equals("fun.sunnyblocks.island.bailian")){
+            cloud=new CloudTalk(this,game);
+            game.addJavascriptInterface(cloud,"IslandCloud");
+        }
+        voice = new VoiceInput(this,game,cloud);
         setContentView(game);
         WebSettings settings = game.getSettings();
         settings.setJavaScriptEnabled(true);
@@ -80,6 +85,7 @@ public class MainActivity extends Activity {
         game.loadUrl("file:///android_asset/index.html");
     }
     private byte[] readClip(int id) throws IOException {
+        if(id==-1&&cloud!=null)return cloud.audio();
         try(InputStream file=getAssets().open("voice/"+id+".wav")){
             return PcmClip.read(file);
         }
@@ -95,6 +101,7 @@ public class MainActivity extends Activity {
         String error="录音读取失败";
         try{
             byte[] pcm=readClip(id);
+            int rate=id==-1?24000:PcmClip.RATE;
             if(ticket!=generation)return;
             error="音轨初始化失败";
             track=new AudioTrack.Builder()
@@ -102,7 +109,7 @@ public class MainActivity extends Activity {
                     .setUsage(AudioAttributes.USAGE_MEDIA)
                     .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH).build())
                 .setAudioFormat(new AudioFormat.Builder()
-                    .setSampleRate(PcmClip.RATE)
+                    .setSampleRate(rate)
                     .setEncoding(AudioFormat.ENCODING_PCM_16BIT)
                     .setChannelMask(AudioFormat.CHANNEL_OUT_MONO).build())
                 .setTransferMode(AudioTrack.MODE_STATIC)
@@ -113,14 +120,14 @@ public class MainActivity extends Activity {
             error="音轨启动失败";
             track.play();
             int frames=pcm.length/2;
-            long deadline=SystemClock.elapsedRealtime()+1000+frames*1000L/PcmClip.RATE;
+            long deadline=SystemClock.elapsedRealtime()+1000+frames*1000L/rate;
             error="音轨播放超时";
             boolean routed=false;
             while(ticket==generation){
                 int position=track.getPlaybackHeadPosition();
                 if(position>=frames)break;
                 if(SystemClock.elapsedRealtime()>deadline)throw new IOException();
-                if(position>=PcmClip.RATE/10&&!routed){
+                if(position>=rate/10&&!routed){
                     routed=true;
                     try{reportOutput(track.getRoutedDevice(),sequence,ticket);}
                     catch(SecurityException ignored){/* Routing is optional for playback. */}
@@ -182,8 +189,13 @@ public class MainActivity extends Activity {
             pending=-1;
         }
     }
+    @Override protected void onActivityResult(int code,int result,android.content.Intent data){
+        super.onActivityResult(code,result,data);
+        if(code==CloudTalk.UNLOCK&&cloud!=null)cloud.unlocked(result==RESULT_OK);
+    }
     protected void onPause(){
         foreground=false;
+        if(cloud!=null)cloud.pause();
         generation++;
         voice.cancel();
         game.onPause();
@@ -199,6 +211,7 @@ public class MainActivity extends Activity {
     protected void onDestroy(){
         generation++;
         playback.shutdownNow();
+        if(cloud!=null)cloud.close();
         voice.close();
         game.destroy();
         super.onDestroy();

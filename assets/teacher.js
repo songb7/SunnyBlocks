@@ -43,7 +43,7 @@ function spoken(id,ok=true,reason='音轨播放超时'){
 }
 function playWeb(id){
  clearTimeout(speech.timer)
- let [clip,ms]=recordings[speech.text]
+ let [clip,ms]=speech.record
  if(nativeSound)outputStatus(webSound?'':'已切换备用播放')
  speech.timer=setTimeout(()=>finishLine(id,false,'备用播放超时'),ms+2300)
  if(nativeSound&&IslandVoice.pcmData){
@@ -53,7 +53,7 @@ function playWeb(id){
    if(!bytes.length||bytes.length%2)return finishLine(id,false,failure)
    failure='备用音轨启动失败'
    ctx=ctx||new AudioContext()
-   const buffer=ctx.createBuffer(1,bytes.length/2,16000)
+   const buffer=ctx.createBuffer(1,bytes.length/2,clip===-1?24000:16000)
    const samples=buffer.getChannelData(0)
    for(let i=0;i<samples.length;i++){
     const value=bytes.charCodeAt(2*i)|(bytes.charCodeAt(2*i+1)<<8)
@@ -85,19 +85,19 @@ function finishLine(id,ok,reason='备用播放失败'){
   say('声音播放失败，点小爱同学检查声音')
  }
  if(current.text!==ack)speakingUntil=performance.now()+950
+ if(current.text===ack&&cloudAfterAck(ok))return
  if(pendingLine){
   let nextLine=pendingLine;pendingLine=null
   speak(nextLine.text,nextLine.caption)
  }
 }
-function speak(text,caption=true){
+function speak(text,caption=true,record=recordings[text]){
  if(!text||document.hidden)return
- if(text!==ack)lastLine=text
+ if(text!==ack&&(!record||record[0]!==-1))lastLine=text
  if(speech&&speech.text===ack&&text!==ack){
   pendingLine={text,caption};return
  }
  quietLine(true)
- let record=recordings[text]
  if(caption)say(text,text===ack?820:record?Math.max(1550,record[1]):2400)
  if(!sound){
   if(text===ack)say('我在。游戏已静音，点小爱同学开启声音')
@@ -107,7 +107,7 @@ function speak(text,caption=true){
  playbackFailure=''
  if(outputStatus()===0)say('媒体已静音，请按音量＋键')
  let id=++sequence
- speech={id,text}
+ speech={id,text,record}
  if(!nativeSound||webSound)return playWeb(id)
  speech.timer=setTimeout(()=>spoken(id,false),record[1]+1600)
  try{IslandVoice.speak(record[0],id)}catch(e){spoken(id,false,'系统播放未启动')}
@@ -172,7 +172,7 @@ function guidePanel(){
  box(X-59*u,83*u,220*u,40*u,20*u,'#ffffffed')
  box(X-46*u,113*u,194*u*progress[guide]/total,5*u,3*u,'#35ca8b')
  label(plans[guide][0]+'  '+progress[guide]+' / '+total,X+51*u,100*u,16*u)
- pill(193*u,39*u,67,'小爱',openAssistant,'#ffdf63')
+ pill(193*u,39*u,67,cloudOn?'千问':'小爱',openAssistant,'#ffdf63')
  box(X-172*u,y+18*u,344*u,85*u,19*u,'#e4f5ff')
  block(X-127*u,y+72*u,29*u,kind,color)
  label('第 '+(progress[guide]+1)+' 步  ·  '+names[kind],X+34*u,y+44*u,17*u,'#1070bb')

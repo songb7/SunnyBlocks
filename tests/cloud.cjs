@@ -1,0 +1,117 @@
+const {chromium}=require('playwright-core')
+const assert=require('node:assert/strict')
+const file=require('url').pathToFileURL(require('path').resolve(process.argv[2]||'assets/index.html')).href
+;(async()=>{
+ const b=await chromium.launch({channel:'msedge',args:['--autoplay-policy=no-user-gesture-required']})
+ try{
+ const p=await b.newPage({isMobile:true,hasTouch:true,viewport:{width:1024,height:768}})
+ const errors=[]
+ p.on('pageerror',e=>errors.push(e.message))
+ p.setDefaultTimeout(5000)
+ await p.addInitScript(()=>{
+  localStorage.wakeMode='off'
+  window.calls=[];window.plays=[];window.requests=0
+  window.IslandVoice={listen(id){setTimeout(()=>voiceEvent(id,'ready',''),10)},cancel(){},quiet(){},
+   mediaVolume(){return 42},speak(id,n){plays.push([id,n])}}
+  window.IslandCloud={configure(){requests++},cancel(){},off(){cloudEvent('disabled',cloudId,'',0)},
+   begin(id,ctx,sound){calls.push({id,ctx,sound});setTimeout(()=>cloudEvent('listening',id,'',30),15)}}
+ })
+ await p.goto(file)
+ const tap=async id=>p.locator('#'+id).tap()
+ const check=async code=>assert(await p.evaluate(code),code)
+ const emit=async words=>p.evaluate(t=>voiceEvent(voiceToken,'result',t),words)
+ const wake=async()=>{
+  let count=await p.evaluate(()=>calls.length)
+  await emit('小爱 同学')
+  await check('speech.text===ack&&calls.length==='+count)
+  await p.evaluate(()=>spoken(speech.id,true))
+  await p.waitForFunction(()=>cloudPhase==='listening')
+  await check('calls.length==='+(count+1))
+ }
+ const result=async obj=>p.evaluate(data=>cloudEvent('answer',cloudId,JSON.stringify(data),29),obj)
+ const shot=name=>p.screenshot({path:name+'.png'})
+ await tap('talk')
+ await check('!cloudOn&&calls.length===0')
+ await tap('cloudToggle')
+ await check('!el("consent").hidden')
+ await tap('enableMic')
+ await p.waitForFunction(()=>requests===1)
+ await check('!cloudOn&&calls.length===0')
+ await p.evaluate(()=>cloudEvent('enabled',0,'',30))
+ await check('cloudOn')
+ await tap('talk');await shot('qwen-tablet')
+ await p.setViewportSize({width:390,height:844});await shot('qwen-phone')
+ await tap('dismiss')
+ await emit('教我画城堡')
+ await check('!artLesson&&calls.length===0')
+ await emit('小爱同学教我画城堡')
+ await check('artLesson.name==="城堡"&&calls.length===0')
+ await tap('endClass')
+ await wake();await shot('qwen-listen')
+ await p.evaluate(()=>cloudEvent('heard',cloudId,'我想学画长耳朵爱吃胡萝卜的小动物',29))
+ await result({action:'teach_draw',subject:'小兔',color:'粉'})
+ await check('artLesson.name==="小兔"')
+ await wake()
+ await check('calls[1].ctx.includes("小兔")')
+ await result({action:'next'})
+ await check('artLesson.index===1')
+ await wake()
+ await result({action:'chat',reply:'兔子的耳朵很灵，能听见远处的声音。',ms:2900})
+ await check('plays.at(-1)[0]===-1&&speech.record[1]===2900')
+ await shot('qwen-chat')
+ await p.evaluate(()=>spoken(speech.id,true))
+ await wake()
+ await result({action:'chat',reply:'你好呀！',ms:250})
+ await p.evaluate(()=>{
+  IslandVoice.pcmData=()=>btoa('ab'.repeat(6000))
+  const start=AudioBufferSourceNode.prototype.start
+  AudioBufferSourceNode.prototype.start=function(...args){
+   window.playRate=this.buffer.sampleRate
+   return start.apply(this,args)
+  }
+  spoken(speech.id,false)
+ })
+ await check('window.playRate===24000')
+ await p.waitForFunction(()=>!speech)
+ await wake()
+ await result({action:'chat',reply:'看看兔子的长耳朵。',ms:0,silent:true})
+ await check('!speech&&el("cloudStep").textContent.includes("合成暂不可用")')
+ await wake()
+ const stale=await p.evaluate(()=>cloudId)
+ await tap('cloudStop')
+ await p.evaluate(id=>cloudEvent('answer',id,'{"action":"build","subject":"城堡"}',28),stale)
+ await check('!job&&artLesson.name==="小兔"')
+ await wake()
+ await result({action:'clear',subject:'城堡'})
+ await check('artLesson.name==="小兔"&&!job')
+ await wake()
+ await result({action:'build',subject:'灯塔',color:'蓝'})
+ await check('job.name==="灯塔"&&!inStudio')
+ await p.evaluate(()=>{stopBuild();openStudio()})
+ await wake()
+ await p.evaluate(()=>cloudEvent('error',cloudId,'语音识别 401 · 检查北京地域密钥和模型权限',25))
+ await check('el("cloudText").textContent.includes("401")')
+ await tap('cloudStop');await tap('talk');await tap('cloudToggle')
+ await check('!cloudOn')
+ let previous=await p.evaluate(()=>calls.length)
+ await emit('小爱 同学');await p.evaluate(()=>spoken(speech.id,true))
+ await check('calls.length==='+previous+'&&wakeUntil>performance.now()')
+ await p.evaluate(()=>cloudEvent('enabled',0,'',30))
+ await wake()
+ await p.evaluate(()=>{
+  Object.defineProperty(document,'hidden',{configurable:true,value:true})
+  document.dispatchEvent(new Event('visibilitychange'))
+ })
+ await check('!cloudOn&&!cloudPhase&&micState==="off"&&el("cloudCard").hidden')
+ await p.evaluate(()=>{
+  delete document.hidden
+  document.dispatchEvent(new Event('visibilitychange'))
+ })
+ await p.waitForFunction(()=>micState==='ready')
+ await check('!cloudOn')
+ await p.evaluate(()=>{cloudEvent('enabled',0,'',30);cloudEvent('disabled',0,'',0);cloudEvent('limit',0,'',0)})
+ await check('!cloudOn&&el("cloudText").textContent.includes("30 轮")')
+ assert.deepEqual(errors,[])
+ console.log('Passed: offline, opt-in, wake, lesson, chat, 24k playback fallback, cancellation, allowlist, build, errors, opt-out, background, limit')
+ }finally{await b.close()}
+})()

@@ -65,6 +65,10 @@ body>canvas{display:block;width:100vw;height:100vh}
     <div class="audioTools"><button id="voiceSound"></button><button id="testSound">试听声音</button><button id="playerChoice">改用备用播放</button></div>
     <p id="soundStatus" role="status"></p>
     <button id="switchMic"></button>
+    <div id="cloudSetup" hidden>
+     <div><strong id="cloudTitle">千问对话 · 未开启</strong><p id="cloudHint">家长开启后才联网，按量计费</p></div>
+     <button id="cloudToggle">家长设置</button>
+    </div>
    </div>
    <div id="tabs"><button id="tabDraw"></button><button id="tabBuild"></button></div>
    <div id="modeTools"><button id="autoMode">自动画</button><button id="lessonMode">跟着学</button></div>
@@ -74,6 +78,10 @@ body>canvas{display:block;width:100vw;height:100vh}
  </div>
 </div>
 <div id="message" role="status" hidden></div>
+<div id="cloudCard" role="status" hidden>
+ <div><strong id="cloudStep"></strong><div id="cloudText"></div></div>
+ <button id="cloudStop" aria-label="取消或关闭千问对话">取消</button>
+</div>
 <script>
 'use strict'
 const canvas=document.querySelector('canvas')
@@ -440,7 +448,7 @@ function hud(){
   button(W-33*u,214*u,'plus',()=>zoom(camera.scale*1.28))
   button(W-33*u,264*u,'minus',()=>zoom(camera.scale/1.28))
   pill(193*u,39*u,67,'画板',openStudio,'#fff3c4','#79411d')
-  pill(X,103*u,130,'　小爱同学',openAssistant,'#ffdd56','#704015')
+  pill(X,103*u,130,cloudOn?'　小爱·千问':'　小爱同学',openAssistant,'#ffdd56','#704015')
   icon('mic',X-43*u,103*u)
   oval(X+53*u,90*u,5*u,5*u,voiceLight(),'white',1.6*u)
   pill(X-128*u,103*u,105,'　图册',()=>openGallery(false))
@@ -574,7 +582,8 @@ function pick(x,y){
  for(let i=hits.length-1;i>=0;i--)if(g.isPointInPath(hits[i][0],x*d,y*canvas.height/H))return hits[i][1]
 }
 function goBack(){
- if(!veil.hidden)closeVoice()
+ if(!el('cloudCard').hidden)cancelCloud()
+ else if(!veil.hidden)closeVoice()
  else if(inStudio){if(animation)stopArt();else if(artLesson)endArtLesson();else return false}
  else if(job)stopBuild()
  else if(choosing)choosing=false
@@ -590,9 +599,10 @@ function goBack(){
 <script src="lines.js"></script>
 <script src="teacher.js"></script>
 <script src="wake.js"></script>
+<script src="cloud.js"></script>
 <script>
 sea.onload=draw;sea.src='sea.png'
 window.onresize=()=>{resize();if(inStudio)sizePaper()}
-soundControls();openStudio();resize()
+soundControls();openStudio();resize();updateCloud()
 initVoice()
 </script></html>

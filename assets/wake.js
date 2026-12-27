@@ -25,6 +25,8 @@ function resumeVoice(){
  nativeMic.listen(++voiceToken)
 }
 function sleepVoice(){
+ if(cloudOn)IslandCloud.off()
+ cancelCloud()
  clearTimeout(wakeTimer)
  wakeUntil=0;topic='';voiceToken++
  if(nativeMic)nativeMic.cancel()
@@ -32,12 +34,17 @@ function sleepVoice(){
 }
 document.addEventListener('visibilitychange',()=>{
  if(document.hidden){
+  if(cloudOn)cloud.off()
+  cancelCloud()
+  cloudOn=false
+  updateCloud()
   quietLine(true)
   finishStroke()
   if(micState==='ready')sleepVoice()
  }else resumeVoice()
 })
 function closeVoice(){
+ if(!el('consent').hidden&&localStorage.wakeMode!=='on')setupAfterMic=false
  if(!el('consent').hidden&&localStorage.wakeMode==null)localStorage.wakeMode='off'
  el('consent').hidden=true;veil.hidden=true
 }
@@ -54,7 +61,7 @@ el('switchMic').onclick=()=>{
 function voiceEvent(token,event,text){
  if(token!==voiceToken)return
  if(event==='result'){
-  if(micState==='ready')hear(text)
+  if(micState==='ready'&&!cloudHear(text))hear(text)
   return
  }
  if(event==='cancel'){
@@ -70,6 +77,12 @@ function voiceEvent(token,event,text){
   say(event==='denied'?'麦克风未授权，仍可点选图案':'暂时听不到，仍可点选图案')
  }
  updateVoice()
+ if(event==='ready'&&setupAfterMic){
+  setupAfterMic=false
+  openAssistant()
+  IslandCloud.configure()
+ }
+ if(event!=='ready')setupAfterMic=false
 }
 let topic='',question=0,replyEnd=0
 const quizzes=[
@@ -204,6 +217,7 @@ function demonstrateBlocks(design,paint=-1){
 }
 function openAssistant(){openGallery(inStudio,true)}
 function openGallery(painting,assistant=false){
+ cancelCloud()
  if(job||animation){say('请等小爱完成，或先取消');return}
  finishStroke();release()
  el('dialogTitle').textContent=assistant?'小爱同学':'创作图册'
@@ -216,6 +230,10 @@ function openGallery(painting,assistant=false){
 function showExample(){
  const drawing=el('tabDraw').classList.contains('active')
  const verb=drawing?'画':'搭'
+ if(cloudOn){
+  el('example').textContent='听到“我在”后再说“'+(teachingMode?'教我':'')+verb+'一座城堡”'
+  return
+ }
  el('example').textContent=micState==='ready'?'试着说“小爱同学，'+(teachingMode?'教我':'')+verb+'一座城堡”':
   teachingMode?'点一张图，跟小爱一步一步'+verb:'点一张图，小爱会自动'+verb+'出来'
 }

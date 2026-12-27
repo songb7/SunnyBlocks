@@ -63,6 +63,20 @@ aside button,.group button{padding:0}
 #dialog button{margin:5px auto}
 #consent button,#switchMic{width:90%;max-width:335px}
 #switchMic{background:#ffde73}
+#cloudSetup{display:flex;align-items:center;justify-content:space-between;text-align:left;gap:6px;border-top:1px solid #bad9ed;padding:8px 6px 2px;margin-top:9px}
+#cloudSetup strong{color:#36509d}
+#cloudSetup #cloudHint{margin:3px 0;font-size:.86em;line-height:1.4}
+#dialog #cloudToggle{margin:0;background:#4451ad;color:#fff;white-space:nowrap;font-size:.92em}
+#talk.connected{position:relative}
+#talk.connected:before{content:"千问";position:absolute;right:-4px;bottom:-7px;font-size:11px;line-height:16px;padding:0 6px;background:#453da3;color:#fff;border-radius:10px}
+#cloudCard{position:fixed;top:clamp(58px,11vmin,105px);left:50%;transform:translateX(-50%);z-index:6;background:#233c65;color:white;
+ border:2px solid white;border-radius:21px;padding:12px 15px;box-shadow:0 4px 14px #28467238;display:flex;align-items:center;
+ width:min(86vw,510px);font-size:clamp(14px,2vmin,18px);line-height:1.45;gap:12px;justify-content:space-between;overflow-wrap:anywhere}
+#cloudStep{color:#ffe479;font-size:.95em}
+#cloudText{margin-top:3px}
+#cloudStop{background:#e4edff;color:#254277;white-space:nowrap;font-size:.92em;flex-shrink:0}
+#cloudCard.listening #cloudStep:before{content:'';display:inline-block;width:10px;height:10px;border-radius:50%;background:#ff7b83;margin-right:6px}
+#audioPanel.cloudAvailable:not([hidden])~#choices{max-height:max(125px,calc(89vh - 450px))}
 #tabs{margin:6px auto}
 #tabs button{flex:1}
 #choices{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:10px;padding:4px 5px 10px;overflow:auto;overscroll-behavior:contain;min-height:120px}
